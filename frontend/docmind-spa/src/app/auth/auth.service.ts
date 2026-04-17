@@ -41,14 +41,29 @@ export class AuthService {
   /**
    * Carrega o discovery document + tenta recuperar sessão existente.
    *
-   * NUNCA propaga exceção — qualquer falha no Keycloak (indisponível,
-   * CORS, issuer mismatch) deve degradar graciosamente para "não
-   * autenticado", permitindo que a UI mostre a tela de login manual.
-   * Bloquear o bootstrap do app por falha de auth é uma UX terrível.
+   * NUNCA propaga exceção NEM pendura — qualquer falha ou lentidão no
+   * Keycloak degrada para "não autenticado", permitindo a UI mostrar
+   * tela de login manual. Bloquear o bootstrap é UX terrível.
    */
   async initLogin(): Promise<void> {
+    console.log('[auth] init starting; issuer =', environment.auth.issuer);
+    const deadline = new Promise<'timeout'>((resolve) =>
+      setTimeout(() => resolve('timeout'), 5000),
+    );
+
     try {
-      await this.oauth.loadDiscoveryDocumentAndTryLogin();
+      const result = await Promise.race([
+        this.oauth.loadDiscoveryDocumentAndTryLogin().then(() => 'ok' as const),
+        deadline,
+      ]);
+
+      if (result === 'timeout') {
+        console.warn('[auth] discovery document took >5s — giving up and showing UI anyway.');
+        this.initFailed.set(true);
+        return;
+      }
+
+      console.log('[auth] init OK; authenticated =', this.oauth.hasValidAccessToken());
       this.refreshState();
       this.oauth.events.subscribe(() => this.refreshState());
     } catch (err) {

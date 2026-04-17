@@ -19,9 +19,16 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([authInterceptor])),
     provideOAuthClient(),
     provideAppInitializer(async () => {
+      console.log('[bootstrap] app initializer running');
       const auth = inject(AuthService);
-      auth.configure();
-      await auth.initLogin();
+      try {
+        auth.configure();
+        await auth.initLogin();
+      } catch (err) {
+        console.error('[bootstrap] initializer crashed:', err);
+      } finally {
+        console.log('[bootstrap] app initializer done');
+      }
     }),
   ],
 };

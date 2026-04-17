@@ -1,4 +1,6 @@
 using DocMind.Application.Processing;
+using DocMind.Application.Search;
+using DocMind.Infrastructure.Search;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
@@ -33,6 +35,8 @@ public static class ProcessingExtensions
         services.AddScoped<ITextExtractor, PdfPigTextExtractor>();
         services.AddScoped<IEmbeddingService, OllamaEmbeddingService>();
         services.AddScoped<IVectorStore, QdrantVectorStore>();
+        services.AddScoped<IChatCompletionService, OllamaChatCompletionService>();
+        services.AddScoped<IClassifier, OllamaClassifier>();
 
         return services;
     }

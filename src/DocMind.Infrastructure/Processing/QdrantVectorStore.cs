@@ -80,6 +80,107 @@ internal sealed class QdrantVectorStore : IVectorStore
             .ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<VectorSearchHit>> SearchAsync(
+        TenantId tenantId,
+        ReadOnlyMemory<float> queryEmbedding,
+        int topK,
+        double minScore,
+        IReadOnlyCollection<Guid>? documentScope,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (topK <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(topK), "topK must be positive.");
+        }
+
+        await EnsureCollectionAsync(cancellationToken).ConfigureAwait(false);
+
+        var filter = BuildSearchFilter(tenantId, documentScope);
+
+        var results = await _client
+            .SearchAsync(
+                CollectionName,
+                queryEmbedding.ToArray(),
+                filter: filter,
+                limit: (ulong)topK,
+                scoreThreshold: (float)minScore,
+                payloadSelector: true,
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        var hits = new List<VectorSearchHit>(results.Count);
+        foreach (var scored in results)
+        {
+            var payload = scored.Payload;
+            if (!payload.TryGetValue("document_id", out var docIdValue))
+            {
+                continue;
+            }
+            if (!Guid.TryParse(docIdValue.StringValue, out var docId))
+            {
+                continue;
+            }
+
+            var chunkIndex = payload.TryGetValue("chunk_index", out var idxValue)
+                ? (int)idxValue.IntegerValue
+                : 0;
+            var chunkText = payload.TryGetValue("chunk_text", out var textValue)
+                ? textValue.StringValue
+                : string.Empty;
+
+            hits.Add(new VectorSearchHit(docId, chunkIndex, chunkText, scored.Score));
+        }
+
+        return hits;
+    }
+
+    private static Filter BuildSearchFilter(
+        TenantId tenantId,
+        IReadOnlyCollection<Guid>? documentScope
+    )
+    {
+        var filter = new Filter
+        {
+            Must =
+            {
+                new Condition
+                {
+                    Field = new FieldCondition
+                    {
+                        Key = "tenant_id",
+                        Match = new Match { Keyword = tenantId.Value.ToString() },
+                    },
+                },
+            },
+        };
+
+        if (documentScope is { Count: > 0 })
+        {
+            // Scope multi-doc: Should (OR) com uma condição por documento.
+            // Mantemos o filtro simples — para escopos muito grandes, poste
+            // um filtro adicional em memória após a busca.
+            var shouldFilter = new Filter();
+            foreach (var docId in documentScope)
+            {
+                shouldFilter.Should.Add(
+                    new Condition
+                    {
+                        Field = new FieldCondition
+                        {
+                            Key = "document_id",
+                            Match = new Match { Keyword = docId.ToString() },
+                        },
+                    }
+                );
+            }
+            filter.Must.Add(new Condition { Filter = shouldFilter });
+        }
+
+        return filter;
+    }
+
     private static Filter MatchTenantAndDocument(TenantId tenantId, Guid documentId) =>
         new()
         {

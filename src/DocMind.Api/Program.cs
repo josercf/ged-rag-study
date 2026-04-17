@@ -2,6 +2,8 @@ using DocMind.Api.Configuration;
 using DocMind.Api.Middleware;
 using DocMind.Infrastructure;
 using DocMind.Infrastructure.Messaging;
+using DocMind.Infrastructure.Processing;
+using DocMind.Infrastructure.Search;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +18,9 @@ builder.Host.UseSerilog(
 
 builder.Services.AddDocMindJwtAuth(builder.Configuration);
 builder.Services.AddDocMindInfrastructure();
+builder.Services.AddDocMindProcessing();
 builder.Services.AddDocMindMessagingPublisher();
+builder.Services.AddDocMindSemanticSearch();
 builder.Services.AddDocMindRateLimiting();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

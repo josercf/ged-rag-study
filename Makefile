@@ -5,7 +5,7 @@
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
-.PHONY: help setup up down reset logs pull-models test scan-secrets format doctor
+.PHONY: help setup up down reset logs ps health pull-models test scan-secrets format doctor wait-healthy
 
 COMPOSE := docker compose
 
@@ -49,6 +49,26 @@ reset:
 ## logs: Tail logs from all services.
 logs:
 	$(COMPOSE) logs -f --tail=100
+
+## ps: Show container status summary.
+ps:
+	$(COMPOSE) ps
+
+## health: Show healthcheck status for all services.
+health:
+	@$(COMPOSE) ps --format '{{.Name}}\t{{.Status}}' | column -t -s $$'\t'
+
+## wait-healthy: Block until all services report healthy (dev aid).
+wait-healthy:
+	@echo "▶ waiting for all services to become healthy..."
+	@deadline=$$(( $$(date +%s) + 180 )); \
+	while :; do \
+	  pending=$$($(COMPOSE) ps --format '{{.Name}} {{.State}} {{.Health}}' \
+	    | awk '$$2 == "running" && $$3 != "healthy" && $$3 != "" { print $$1 }'); \
+	  [ -z "$$pending" ] && { echo "✔ all healthy"; exit 0; }; \
+	  [ $$(date +%s) -gt $$deadline ] && { echo "✖ timeout, still pending:"; echo "$$pending"; exit 1; }; \
+	  echo "  pending: $$(echo $$pending | tr '\n' ' ')"; sleep 5; \
+	done
 
 ## pull-models: Pull required Ollama models into the ollama container.
 pull-models:

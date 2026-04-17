@@ -1,0 +1,36 @@
+root = true
+
+[*]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.{json,yml,yaml,md}]
+indent_size = 2
+
+# Projetos .NET — convenções padrão
+[*.cs]
+dotnet_style_namespace_match_folder = true:suggestion
+csharp_style_namespace_declarations = file_scoped:suggestion
+
+# Logging perf analyzers — desligadas por ora. LoggerMessage.Define é boa prática
+# em hot path; aqui logs são de baixa frequência e legibilidade ganha do padrão direto.
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+
+# Testes permitem nomes com underscore (convenção Method_Scenario_Expected)
+# e referências a parâmetros de outros tipos onde nameof não é acessível.
+[*Tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1507.severity = none
+dotnet_diagnostic.CA1861.severity = none
+
+# Migrations são código gerado pelo EF — não editamos manualmente, salvo
+# blocos anotados. Desliga analisadores que produzem ruído em scaffold.
+[**/Migrations/*.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1707.severity = none

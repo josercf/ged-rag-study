@@ -3,7 +3,8 @@
 .env.*
 !.env.example
 *.env.local
-appsettings.Development.json
+# appsettings.Development.json IS committed (safe defaults for devs).
+# Anything machine/secret-specific goes to appsettings.Local.json.
 appsettings.Production.json
 appsettings.Local.json
 secrets/
@@ -71,7 +72,9 @@ pnpm-debug.log*
 Thumbs.db
 
 # ===== Docker & Infra =====
-docker-compose.override.yml
+# docker-compose.override.yml is committed (dev defaults shared with team);
+# use docker-compose.local.yml for machine-specific overrides.
+docker-compose.local.yml
 .docker-data/
 volumes/
 

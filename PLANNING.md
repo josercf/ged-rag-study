@@ -1,7 +1,7 @@
 # DocMind — Planejamento de Desenvolvimento
 
 > Sistema de gestão de documentos com IA, self-hosted, multi-tenant.
-> Stack: ASP.NET 9 · Angular · Keycloak · MinIO · RabbitMQ · PostgreSQL · Qdrant · Neo4j · Ollama (Gemma 4 + bge-m3) · Semantic Kernel · OpenTelemetry · Grafana Stack
+> Stack: ASP.NET 10 · Angular · Keycloak · MinIO · RabbitMQ · PostgreSQL · Qdrant · Neo4j · Ollama (Gemma 4 + bge-m3) · Semantic Kernel · OpenTelemetry · Grafana Stack
 
 ---
 

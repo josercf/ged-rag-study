@@ -1,0 +1,107 @@
+using DocMind.Application.Auditing;
+using DocMind.Application.Documents;
+using DocMind.Application.Persistence;
+using DocMind.Infrastructure.Persistence;
+using DocMind.Infrastructure.Persistence.Repositories;
+using DocMind.Infrastructure.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Minio;
+
+namespace DocMind.Infrastructure;
+
+public static class DependencyInjection
+{
+    /// <summary>
+    /// Registra infraestrutura do DocMind. As opções são resolvidas
+    /// **preguiçosamente** a partir do DI — nunca capturadas do parâmetro
+    /// <c>configuration</c> no momento do registro. Isso garante que overrides
+    /// feitos após o registro (ex.: WebApplicationFactory em testes) sejam
+    /// respeitados.
+    /// </summary>
+    public static IServiceCollection AddDocMindInfrastructure(this IServiceCollection services)
+    {
+        services.AddOptions<MinioOptions>().BindConfiguration(MinioOptions.SectionName);
+        services.AddOptions<UploadOptions>().BindConfiguration(UploadOptions.SectionName);
+        services.TryAddSingletonTimeProvider();
+
+        AddPostgres(services);
+        AddMinio(services);
+
+        services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddScoped<UploadDocumentHandler>();
+
+        return services;
+    }
+
+    private static void AddPostgres(IServiceCollection services)
+    {
+        services.AddScoped<TenantSessionInterceptor>();
+        services.AddDbContext<DocMindDbContext>(
+            (sp, options) =>
+            {
+                var cfg = sp.GetRequiredService<IConfiguration>();
+                var connectionString =
+                    cfg.GetConnectionString("DocMind")
+                    ?? throw new InvalidOperationException(
+                        "ConnectionStrings:DocMind must be configured."
+                    );
+
+                options.UseNpgsql(
+                    connectionString,
+                    npg => npg.MigrationsHistoryTable("__ef_migrations_history", "docmind")
+                );
+                options.AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>());
+            }
+        );
+    }
+
+    private static void AddMinio(IServiceCollection services)
+    {
+        services.AddSingleton<IMinioClient>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<MinioOptions>>().Value;
+            options.Validate();
+            return new MinioClient()
+                .WithEndpoint(options.Endpoint)
+                .WithCredentials(options.AccessKey, options.SecretKey)
+                .WithSSL(options.UseSsl)
+                .Build();
+        });
+
+        services.AddScoped<IStorageService, MinioStorageService>();
+    }
+
+    private static void TryAddSingletonTimeProvider(this IServiceCollection services) =>
+        services.AddSingleton(TimeProvider.System);
+}
+
+public sealed class MinioOptions
+{
+    public const string SectionName = "Minio";
+
+    public string Endpoint { get; init; } = string.Empty;
+    public string AccessKey { get; init; } = string.Empty;
+    public string SecretKey { get; init; } = string.Empty;
+    public bool UseSsl { get; init; }
+
+    public void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Endpoint))
+        {
+            throw new InvalidOperationException("Minio:Endpoint must be configured.");
+        }
+        if (string.IsNullOrWhiteSpace(AccessKey))
+        {
+            throw new InvalidOperationException("Minio:AccessKey must be configured.");
+        }
+        if (string.IsNullOrWhiteSpace(SecretKey))
+        {
+            throw new InvalidOperationException("Minio:SecretKey must be configured.");
+        }
+    }
+}

@@ -1,4 +1,4 @@
 {
   "*.{ts,js,json,md,yml,yaml}": ["prettier --write"],
-  "src/**/*.cs": ["dotnet format --include"]
+  "src/**/*.cs": ["dotnet format src/DocMind.slnx --no-restore --include"]
 }

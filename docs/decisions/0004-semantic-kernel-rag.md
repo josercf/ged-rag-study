@@ -7,7 +7,7 @@
 
 ## Contexto
 
-A API do DocMind é escrita em **C#** (ASP.NET Core 9). Precisamos de uma camada de
+A API do DocMind é escrita em **C#** (ASP.NET Core 10). Precisamos de uma camada de
 orquestração de IA que conecte:
 
 - Embeddings (Ollama bge-m3)

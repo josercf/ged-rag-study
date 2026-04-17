@@ -3,7 +3,8 @@
 .env.*
 !.env.example
 *.env.local
-appsettings.Development.json
+# appsettings.Development.json IS committed (safe defaults for devs).
+# Anything machine/secret-specific goes to appsettings.Local.json.
 appsettings.Production.json
 appsettings.Local.json
 secrets/

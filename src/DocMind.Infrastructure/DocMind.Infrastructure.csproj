@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\DocMind.Application\DocMind.Application.csproj" />
+  </ItemGroup>
+</Project>

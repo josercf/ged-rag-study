@@ -29,7 +29,7 @@ workspace "DocMind" "Sistema self-hosted de gestão de documentos com IA" {
         docmind = softwareSystem "DocMind" "Gestão de documentos com classificação e busca semântica" {
 
             spa      = container "Angular SPA"          "UI de upload, listagem e busca"                 "Angular 19"     "WebApp"
-            api      = container "ASP.NET API"          "REST API de upload, documentos, busca e RAG"    "ASP.NET Core 9" "Api"
+            api      = container "ASP.NET API"          "REST API de upload, documentos, busca e RAG"    "ASP.NET Core 10" "Api"
             worker   = container "Processing Worker"     "Pipeline de extração, embedding e classificação" ".NET Worker"    "Worker"
 
             keycloak = container "Keycloak"              "Identity Provider (OIDC/OAuth2 + PKCE)"         "Keycloak 26"    "Auth"

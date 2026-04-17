@@ -8,7 +8,7 @@ Multi-tenant, orientado a privacidade, com pipeline de classificação, embeddin
 | Camada           | Tecnologia                                          |
 | ---------------- | --------------------------------------------------- |
 | Frontend         | Angular 19 (SPA)                                    |
-| API              | ASP.NET Core 9                                      |
+| API              | ASP.NET Core 10                                     |
 | Worker           | .NET Worker Service                                 |
 | Auth             | Keycloak                                            |
 | Storage          | MinIO (S3-compatible)                               |
@@ -24,7 +24,7 @@ Multi-tenant, orientado a privacidade, com pipeline de classificação, embeddin
 ## Pré-requisitos
 
 - Docker Desktop ou equivalente (compatível com Compose v2)
-- .NET SDK 9.0+
+- .NET SDK 10.0+
 - Node.js 20 LTS+
 - Make
 - [TruffleHog](https://github.com/trufflesecurity/trufflehog) instalado localmente (`brew install trufflehog` ou equivalente)

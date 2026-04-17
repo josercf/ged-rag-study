@@ -22,7 +22,7 @@ namespace DocMind.Api.Tests.UploadFlow;
 /// a autenticação do Keycloak pela chave RSA em memória usada pelos demais
 /// testes. Cria role não-superuser para que RLS se aplique, como na FASE 3.
 /// </summary>
-public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public TestTokenFactory Tokens { get; } = new();
 

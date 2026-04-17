@@ -262,6 +262,15 @@ public sealed class DocumentUploadedConsumerTests
 
         public Task RemoveDocumentAsync(TenantId tenantId, Guid documentId, CancellationToken ct = default) =>
             Task.CompletedTask;
+
+        public Task<IReadOnlyList<VectorSearchHit>> SearchAsync(
+            TenantId tenantId,
+            ReadOnlyMemory<float> queryEmbedding,
+            int topK,
+            double minScore,
+            IReadOnlyCollection<Guid>? documentScope,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult<IReadOnlyList<VectorSearchHit>>(Array.Empty<VectorSearchHit>());
     }
 
     private sealed class FakeAuditLog : IAuditLogRepository

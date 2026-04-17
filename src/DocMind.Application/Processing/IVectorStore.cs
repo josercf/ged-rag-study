@@ -26,6 +26,23 @@ public interface IVectorStore
         Guid documentId,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Busca por similaridade vetorial. O filtro por <paramref name="tenantId"/>
+    /// é obrigatório e aplicado como <c>Must</c> no payload — garante isolamento
+    /// (AUTZ-04). <paramref name="documentScope"/> restringe adicionalmente a um
+    /// conjunto de documentos (útil em RAG com escopo explícito).
+    /// </summary>
+    Task<IReadOnlyList<VectorSearchHit>> SearchAsync(
+        TenantId tenantId,
+        ReadOnlyMemory<float> queryEmbedding,
+        int topK,
+        double minScore,
+        IReadOnlyCollection<Guid>? documentScope,
+        CancellationToken cancellationToken = default
+    );
 }
 
 public sealed record VectorChunk(int Index, string Text, ReadOnlyMemory<float> Embedding);
+
+public sealed record VectorSearchHit(Guid DocumentId, int ChunkIndex, string ChunkText, double Score);

@@ -111,11 +111,11 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:4200/*", "http://localhost:4200/silent-refresh.html"],
-      "webOrigins": ["http://localhost:4200"],
+      "redirectUris": ["http://localhost:4200/*", "http://127.0.0.1:4200/*"],
+      "webOrigins": ["http://localhost:4200", "http://127.0.0.1:4200"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:4200",
+        "post.logout.redirect.uris": "http://localhost:4200##http://127.0.0.1:4200",
         "access.token.lifespan": "900",
         "client.session.idle.timeout": "1800",
         "client.session.max.lifespan": "86400"

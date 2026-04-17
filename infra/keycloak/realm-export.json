@@ -55,6 +55,25 @@
   "defaultRoles": ["user"],
   "requiredCredentials": ["password"],
 
+  "users": [
+    {
+      "username": "docmind.dev",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "DocMind",
+      "lastName": "Dev",
+      "email": "docmind.dev@example.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "ChangeMe-Dev-2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["user"]
+    }
+  ],
+
   "clientScopes": [
     {
       "name": "docmind-tenant",

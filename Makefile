@@ -5,7 +5,7 @@
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
-.PHONY: help setup up down reset logs ps health pull-models test scan-secrets format doctor wait-healthy
+.PHONY: help setup up down reset logs ps health pull-models test scan-secrets format doctor wait-healthy frontend-install frontend-dev frontend-build frontend-test
 
 COMPOSE := docker compose
 
@@ -94,3 +94,19 @@ scan-secrets:
 ## format: Run prettier across the repo.
 format:
 	@npm run format:write --silent
+
+## frontend-install: Install SPA dependencies.
+frontend-install:
+	cd frontend/docmind-spa && npm ci
+
+## frontend-dev: Serve SPA at http://localhost:4200.
+frontend-dev:
+	cd frontend/docmind-spa && npm start
+
+## frontend-build: Production build of the SPA.
+frontend-build:
+	cd frontend/docmind-spa && npm run build -- --configuration=production
+
+## frontend-test: Run SPA tests headless.
+frontend-test:
+	cd frontend/docmind-spa && npx ng test --watch=false --browsers=ChromeHeadless

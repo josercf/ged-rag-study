@@ -21,3 +21,10 @@ csharp_style_namespace_declarations = file_scoped:suggestion
 [*Tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1507.severity = none
+
+# Migrations são código gerado pelo EF — não editamos manualmente, salvo
+# blocos anotados. Desliga analisadores que produzem ruído em scaffold.
+[**/Migrations/*.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1707.severity = none

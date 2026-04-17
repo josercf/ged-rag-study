@@ -1,8 +1,10 @@
 using DocMind.Api.Configuration;
+using DocMind.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDocMindJwtAuth(builder.Configuration);
+builder.Services.AddDocMindInfrastructure(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 

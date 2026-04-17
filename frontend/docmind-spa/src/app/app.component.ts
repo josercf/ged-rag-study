@@ -27,6 +27,13 @@ import { AuthService } from './auth/auth.service';
       </header>
 
       <main>
+        @if (auth.initFailed()) {
+          <div class="warn">
+            <strong>Autenticação indisponível.</strong>
+            Verifique se o Keycloak está rodando em
+            <code>http://localhost:8080</code> — confira com <code>make health</code>.
+          </div>
+        }
         <router-outlet />
       </main>
     </div>
@@ -60,6 +67,13 @@ import { AuthService } from './auth/auth.service';
       }
       main {
         padding: 1rem 0;
+      }
+      .warn {
+        padding: 0.75rem 1rem;
+        background: #fff3cd;
+        border: 1px solid #ffc107;
+        border-radius: 4px;
+        margin-bottom: 1rem;
       }
     `,
   ],

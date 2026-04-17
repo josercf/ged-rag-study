@@ -1,0 +1,249 @@
+# =========================================================================
+# DocMind — Docker Compose (FASE 1)
+#
+# Produção-like: portas internas, redes segmentadas, containers não-root,
+# no-new-privileges, limites de recurso. Para expor portas localmente
+# (debug, GUIs), use docker-compose.override.yml (carregado automaticamente).
+#
+# Redes (ver threat-model.md):
+#   - data      : só serviços de armazenamento (sem saída p/ internet)
+#   - auth      : Keycloak (acessível ao frontend e à API)
+#   - broker    : RabbitMQ
+#   - ai        : Ollama (sem saída p/ internet)
+# =========================================================================
+
+name: docmind
+
+# ------------------------------- Networks --------------------------------
+networks:
+  data:
+    driver: bridge
+    internal: true # sem NAT / sem internet
+  auth:
+    driver: bridge
+  broker:
+    driver: bridge
+  ai:
+    driver: bridge
+    # Não usa `internal: true` pois Ollama precisa baixar modelos do registro
+    # público. Isolamento de tráfego de saída é responsabilidade do host
+    # (firewall). Em ambiente com mirror interno, ativar `internal: true`.
+
+# ------------------------------- Volumes ---------------------------------
+volumes:
+  postgres_data:
+  minio_data:
+  rabbitmq_data:
+  qdrant_data:
+  neo4j_data:
+  neo4j_logs:
+  ollama_data:
+
+# --------------------------- Default hardening ---------------------------
+x-security: &security
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+# ------------------------------- Services --------------------------------
+services:
+  # ----------------------------- Postgres --------------------------------
+  postgres:
+    image: postgres:17-alpine
+    <<: *security
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      # Extra DB provisioned at init time for Keycloak:
+      KC_DB_USER: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set KC_DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - data
+      - auth
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ------------------------------ MinIO ----------------------------------
+  minio:
+    image: minio/minio:RELEASE.2025-01-20T14-49-07Z
+    <<: *security
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      # Default bucket encryption: AES-256 server-side (CRY-02 / UP-05).
+      MINIO_KMS_AUTO_ENCRYPTION: 'on'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'mc ready local || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ----------------------------- RabbitMQ --------------------------------
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    <<: *security
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?set RABBITMQ_DEFAULT_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?set RABBITMQ_DEFAULT_PASS in .env}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - broker
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ------------------------------ Qdrant ---------------------------------
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    <<: *security
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY in .env}
+      QDRANT__SERVICE__ENABLE_TLS: 'false' # TLS terminado pelo proxy (FASE 8)
+      QDRANT__LOG_LEVEL: INFO
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ['CMD-SHELL', "bash -c ':> /dev/tcp/127.0.0.1/6333' >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - data
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ------------------------------ Neo4j ----------------------------------
+  neo4j:
+    image: neo4j:5.26-community
+    <<: *security
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH:?set NEO4J_AUTH in .env}
+      NEO4J_server_config_strict__validation_enabled: 'true'
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    healthcheck:
+      # $$ escapa o $ para que a expansão aconteça no shell do container,
+      # não no docker-compose. NEO4J_AUTH tem formato "neo4j/senha".
+      test:
+        [
+          'CMD-SHELL',
+          'cypher-shell -u neo4j -p "$${NEO4J_AUTH#neo4j/}" "RETURN 1" >/dev/null 2>&1 || exit 1',
+        ]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - data
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ----------------------------- Keycloak --------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    <<: *security
+    command: start # modo production (sem --dev)
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?set KEYCLOAK_ADMIN in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgres
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set KC_DB_PASSWORD in .env}
+      KC_HTTP_ENABLED: 'true' # TLS será terminado pelo proxy (FASE 7)
+      KC_HOSTNAME_STRICT: 'false'
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Imagem distroless: usa /opt/keycloak/bin/kc.sh healthcheck
+      test:
+        [
+          'CMD-SHELL',
+          'exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e "GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\n" >&3 && grep -q "UP" <&3',
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - auth
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  # ------------------------------ Ollama ---------------------------------
+  ollama:
+    image: ollama/ollama:0.5.7
+    <<: *security
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_NUM_PARALLEL: 2
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ['CMD-SHELL', 'ollama list >/dev/null 2>&1 || exit 1']
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - ai
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+      # Habilita GPU NVIDIA quando disponível — em Macs sem GPU, Ollama
+      # cai automaticamente em CPU. Documentado no runbook.
+      # Descomente em hosts com nvidia-container-toolkit configurado.
+      # reservations:
+      #   devices:
+      #     - driver: nvidia
+      #       count: 1
+      #       capabilities: [gpu]

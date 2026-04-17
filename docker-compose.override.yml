@@ -1,0 +1,44 @@
+# ============================================================
+# Dev overrides — carregado automaticamente pelo `docker compose`.
+#
+# Expõe portas em 127.0.0.1 (nunca 0.0.0.0) para facilitar debug
+# e conexão de ferramentas GUI locais (DBeaver, Neo4j Browser,
+# MinIO Console, RabbitMQ Management, Keycloak Admin).
+#
+# Em produção, este arquivo NÃO é usado. Operação produtiva:
+#   docker compose -f docker-compose.yml up -d
+# ============================================================
+
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:5432:5432'
+
+  minio:
+    ports:
+      - '127.0.0.1:9000:9000' # API S3
+      - '127.0.0.1:9001:9001' # Console Web
+
+  rabbitmq:
+    ports:
+      - '127.0.0.1:5672:5672' # AMQP
+      - '127.0.0.1:15672:15672' # Management UI
+
+  qdrant:
+    ports:
+      - '127.0.0.1:6333:6333' # REST
+      - '127.0.0.1:6334:6334' # gRPC
+
+  neo4j:
+    ports:
+      - '127.0.0.1:7474:7474' # HTTP / Browser
+      - '127.0.0.1:7687:7687' # Bolt
+
+  keycloak:
+    ports:
+      - '127.0.0.1:8080:8080' # HTTP (UI + OIDC)
+      - '127.0.0.1:9000:9000' # Health / metrics
+
+  ollama:
+    ports:
+      - '127.0.0.1:11434:11434'

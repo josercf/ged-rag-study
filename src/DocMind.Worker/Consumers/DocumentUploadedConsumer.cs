@@ -1,5 +1,6 @@
 using DocMind.Application.Auditing;
 using DocMind.Application.Documents;
+using DocMind.Application.Graph;
 using DocMind.Application.Persistence;
 using DocMind.Application.Processing;
 using DocMind.Application.Tenancy;
@@ -36,6 +37,7 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
     private readonly ITextExtractor _extractor;
     private readonly IEmbeddingService _embeddings;
     private readonly IVectorStore _vectors;
+    private readonly IGraphRepository _graph;
     private readonly IAuditLogRepository _audit;
     private readonly IUnitOfWork _uow;
     private readonly IWorkerTenantContext _tenantContext;
@@ -48,6 +50,7 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
         ITextExtractor extractor,
         IEmbeddingService embeddings,
         IVectorStore vectors,
+        IGraphRepository graph,
         IAuditLogRepository audit,
         IUnitOfWork uow,
         IWorkerTenantContext tenantContext,
@@ -60,6 +63,7 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
         _extractor = extractor;
         _embeddings = embeddings;
         _vectors = vectors;
+        _graph = graph;
         _audit = audit;
         _uow = uow;
         _tenantContext = tenantContext;
@@ -167,9 +171,22 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
             .UpsertChunksAsync(doc.TenantId, doc.Id, vectorChunks, ct)
             .ConfigureAwait(false);
 
-        // 6. Transição final. A classificação (labels via Gemma) vira num
+        // 6. Indexação no grafo (FASE 6). Classificação ainda não produz
+        // labels/tópicos — indexamos apenas o documento com seu título.
+        await _graph
+            .IndexDocumentAsync(
+                doc.TenantId,
+                doc.Id,
+                doc.Filename,
+                Array.Empty<GraphLabelAssignment>(),
+                Array.Empty<string>(),
+                ct
+            )
+            .ConfigureAwait(false);
+
+        // 7. Transição final. A classificação (labels via Gemma) vira num
         // passo subsequente (FASE 5-B ainda por fazer) — por ora pulamos
-        // direto para Processed após embedding.
+        // direto para Processed após embedding + indexação.
         doc.TransitionTo(DocumentStatus.Classifying, _clock);
         doc.TransitionTo(DocumentStatus.Processed, _clock);
         _audit.Add(

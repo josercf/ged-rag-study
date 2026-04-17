@@ -1,28 +1,43 @@
 using DocMind.Api.Configuration;
+using DocMind.Api.Middleware;
 using DocMind.Infrastructure;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Host.UseSerilog(
+    (ctx, _, cfg) =>
+        cfg.ReadFrom.Configuration(ctx.Configuration)
+            .Enrich.FromLogContext()
+            .Enrich.WithProperty("service", "docmind-api")
+            .WriteTo.Console(new Serilog.Formatting.Json.JsonFormatter(renderMessage: true))
+);
+
 builder.Services.AddDocMindJwtAuth(builder.Configuration);
-builder.Services.AddDocMindInfrastructure(builder.Configuration);
+builder.Services.AddDocMindInfrastructure();
+builder.Services.AddDocMindRateLimiting();
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseSerilogRequestLogging();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-// Liveness check — intencionalmente anônimo (AUTH-01 excepciona /health).
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
 
-// Expõe a classe Program para o WebApplicationFactory dos testes.
 public partial class Program { }

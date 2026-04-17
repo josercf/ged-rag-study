@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Testcontainers.Minio;
+using Testcontainers.Neo4j;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 
@@ -47,12 +48,25 @@ public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLif
         .WithPassword("rabbit-pw-test")
         .Build();
 
+    // Senha fixa via env — simplifica o wiring no ConfigureAppConfiguration.
+    private const string Neo4jPassword = "test-pw-12345";
+
+    private readonly Neo4jContainer _neo4j = new Neo4jBuilder()
+        .WithImage("neo4j:5.26-community")
+        .WithEnvironment("NEO4J_AUTH", $"neo4j/{Neo4jPassword}")
+        .Build();
+
     private string _appConnectionString = string.Empty;
 
     public async Task InitializeAsync()
     {
         await Task
-            .WhenAll(_postgres.StartAsync(), _minio.StartAsync(), _rabbit.StartAsync())
+            .WhenAll(
+                _postgres.StartAsync(),
+                _minio.StartAsync(),
+                _rabbit.StartAsync(),
+                _neo4j.StartAsync()
+            )
             .ConfigureAwait(false);
 
         // Migrations como superuser
@@ -94,7 +108,8 @@ public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLif
         Task.WhenAll(
             _postgres.DisposeAsync().AsTask(),
             _minio.DisposeAsync().AsTask(),
-            _rabbit.DisposeAsync().AsTask()
+            _rabbit.DisposeAsync().AsTask(),
+            _neo4j.DisposeAsync().AsTask()
         );
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -128,6 +143,9 @@ public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLif
                         ["RabbitMq:VirtualHost"] = "/",
                         ["RabbitMq:Username"] = "docmind",
                         ["RabbitMq:Password"] = "rabbit-pw-test",
+                        ["Neo4j:Uri"] = $"bolt://{_neo4j.Hostname}:{_neo4j.GetMappedPublicPort(7687)}",
+                        ["Neo4j:Username"] = "neo4j",
+                        ["Neo4j:Password"] = Neo4jPassword,
                     }
                 )
         );

@@ -19,6 +19,7 @@
     <PackageReference Include="MassTransit.RabbitMQ" />
     <PackageReference Include="Minio" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Neo4j.Driver" />
     <PackageReference Include="OllamaSharp" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="Qdrant.Client" />

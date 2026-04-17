@@ -1,5 +1,6 @@
 using DocMind.Application.Tenancy;
 using DocMind.Infrastructure;
+using DocMind.Infrastructure.Graph;
 using DocMind.Infrastructure.Messaging;
 using DocMind.Infrastructure.Processing;
 using DocMind.Worker.Consumers;
@@ -25,6 +26,7 @@ builder.Services.AddScoped<ICurrentTenant>(sp =>
 
 builder.Services.AddDocMindInfrastructure();
 builder.Services.AddDocMindProcessing();
+builder.Services.AddDocMindGraph();
 
 // MassTransit com consumer + retry + DLQ
 builder.Services.AddMassTransit(x =>

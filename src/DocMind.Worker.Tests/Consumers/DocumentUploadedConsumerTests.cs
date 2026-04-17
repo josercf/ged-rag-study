@@ -113,6 +113,7 @@ public sealed class DocumentUploadedConsumerTests
         public FakeTextExtractor Extractor { get; } = new();
         public FakeEmbedder Embedder { get; } = new();
         public FakeVectorStore Vectors { get; } = new();
+        public FakeGraphRepository Graph { get; } = new();
         public FakeAuditLog Audit { get; } = new();
         public FakeUnitOfWork Uow { get; } = new();
         public Exception? ExtractorThrows { get; init; }
@@ -149,6 +150,7 @@ public sealed class DocumentUploadedConsumerTests
             services.AddSingleton<ITextExtractor>(Extractor);
             services.AddSingleton<IEmbeddingService>(Embedder);
             services.AddSingleton<IVectorStore>(Vectors);
+            services.AddSingleton<DocMind.Application.Graph.IGraphRepository>(Graph);
             services.AddSingleton<IAuditLogRepository>(Audit);
             services.AddSingleton<IUnitOfWork>(Uow);
             services.AddSingleton(TimeProvider.System);
@@ -272,5 +274,57 @@ public sealed class DocumentUploadedConsumerTests
     private sealed class FakeUnitOfWork : IUnitOfWork
     {
         public Task<int> SaveChangesAsync(CancellationToken ct = default) => Task.FromResult(0);
+    }
+
+    public sealed class FakeGraphRepository : DocMind.Application.Graph.IGraphRepository
+    {
+        public int IndexedCount { get; private set; }
+        public List<(TenantId Tenant, Guid Doc)> Indexed { get; } = new();
+
+        public Task EnsureTenantAsync(TenantId tenantId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task IndexDocumentAsync(
+            TenantId tenantId,
+            Guid documentId,
+            string title,
+            IReadOnlyList<DocMind.Application.Graph.GraphLabelAssignment> labels,
+            IReadOnlyList<string> topics,
+            CancellationToken cancellationToken = default
+        )
+        {
+            IndexedCount++;
+            Indexed.Add((tenantId, documentId));
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveDocumentAsync(TenantId tenantId, Guid documentId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<DocMind.Application.Graph.GraphDocumentSummary>> FindRelatedAsync(
+            TenantId tenantId,
+            Guid documentId,
+            int limit,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult<IReadOnlyList<DocMind.Application.Graph.GraphDocumentSummary>>(
+            Array.Empty<DocMind.Application.Graph.GraphDocumentSummary>()
+        );
+
+        public Task<IReadOnlyList<DocMind.Application.Graph.GraphDocumentSummary>> FindDocumentsByLabelAsync(
+            TenantId tenantId,
+            string labelName,
+            int limit,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult<IReadOnlyList<DocMind.Application.Graph.GraphDocumentSummary>>(
+            Array.Empty<DocMind.Application.Graph.GraphDocumentSummary>()
+        );
+
+        public Task<IReadOnlyList<DocMind.Application.Graph.GraphTopic>> ListTenantTopicsAsync(
+            TenantId tenantId,
+            int limit,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult<IReadOnlyList<DocMind.Application.Graph.GraphTopic>>(
+            Array.Empty<DocMind.Application.Graph.GraphTopic>()
+        );
     }
 }

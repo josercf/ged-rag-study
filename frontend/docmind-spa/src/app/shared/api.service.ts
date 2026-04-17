@@ -11,11 +11,19 @@ export interface DocumentSummary {
   createdAt: string;
 }
 
+export interface DocumentLabelView {
+  name: string;
+  confidence: number;
+  source: 'Human' | 'Ai';
+}
+
 export interface DocumentDetail extends DocumentSummary {
   mimeType: string;
   hash: string;
   failureReason: string | null;
   summary: string | null;
+  labels: DocumentLabelView[];
+  topics: string[];
   updatedAt: string;
 }
 

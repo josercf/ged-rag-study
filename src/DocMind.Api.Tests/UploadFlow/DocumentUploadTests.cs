@@ -161,6 +161,27 @@ public sealed class DocumentUploadTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Detail_NewlyUploadedDoc_ReturnsEmptyLabelsAndTopics()
+    {
+        // Documento acabou de ser uploadado — sem classificação feita ainda,
+        // o detail deve retornar 200 com labels/topics vazios (nunca null).
+        using var client = Client(Guid.NewGuid());
+        using var payload = BuildPdfPayload("fresh.pdf");
+        var uploadResponse = await client.PostAsync("/api/v1/documents", payload);
+        uploadResponse.EnsureSuccessStatusCode();
+        var upload = await uploadResponse.Content.ReadFromJsonAsync<UploadResponse>();
+        uploadResponse.Dispose();
+
+        using var detail = await client.GetAsync($"/api/v1/documents/{upload!.DocumentId}");
+
+        detail.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await detail.Content.ReadFromJsonAsync<DetailResponse>();
+        body.Should().NotBeNull();
+        body!.Labels.Should().NotBeNull().And.BeEmpty();
+        body.Topics.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [Fact]
     public async Task List_ReturnsOnlyCurrentTenantDocuments()
     {
         var tenantA = Guid.NewGuid();
@@ -185,4 +206,13 @@ public sealed class DocumentUploadTests : IAsyncLifetime, IDisposable
     private sealed record DocumentSummary(Guid Id, string Filename, long SizeBytes, string Status);
 
     private sealed record ProblemResponse(Guid ExistingDocumentId);
+
+    private sealed record DetailResponse(
+        Guid Id,
+        string Filename,
+        List<LabelDto> Labels,
+        List<string> Topics
+    );
+
+    private sealed record LabelDto(string Name, double Confidence, string Source);
 }

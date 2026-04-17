@@ -34,4 +34,23 @@ internal sealed class DocumentRepository : IDocumentRepository
             .ConfigureAwait(false);
         return docs;
     }
+
+    public async Task<IReadOnlyList<DocumentLabelView>> GetLabelsAsync(
+        Guid documentId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        // Join via DocumentLabel → Label. RLS filtra por tenant nos dois lados.
+        var views = await (
+            from dl in _db.DocumentLabels.AsNoTracking()
+            join l in _db.Labels.AsNoTracking() on dl.LabelId equals l.Id
+            where dl.DocumentId == documentId
+            orderby dl.Confidence descending
+            select new DocumentLabelView(l.Name, dl.Confidence, dl.Source)
+        )
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return views;
+    }
 }

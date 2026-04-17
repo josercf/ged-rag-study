@@ -1,5 +1,5 @@
 using DocMind.Domain.Documents;
-using DocMind.Domain.Tenancy;
+using DocMind.Domain.Labels;
 
 namespace DocMind.Application.Documents;
 
@@ -19,4 +19,16 @@ public interface IDocumentRepository
     Task<Document?> FindByHashAsync(FileHash hash, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Document>> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retorna labels atribuídas a um documento, cada uma com confiança e
+    /// proveniência (AI ou humano). Filtragem por tenant vem via RLS.
+    /// Se o documento não existir (ou pertencer a outro tenant), retorna lista vazia.
+    /// </summary>
+    Task<IReadOnlyList<DocumentLabelView>> GetLabelsAsync(
+        Guid documentId,
+        CancellationToken cancellationToken = default
+    );
 }
+
+public sealed record DocumentLabelView(string Name, double Confidence, LabelSource Source);

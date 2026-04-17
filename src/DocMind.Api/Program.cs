@@ -3,9 +3,12 @@ using DocMind.Api.Middleware;
 using DocMind.Infrastructure;
 using DocMind.Infrastructure.Graph;
 using DocMind.Infrastructure.Messaging;
+using DocMind.Infrastructure.Observability;
 using DocMind.Infrastructure.Processing;
 using DocMind.Infrastructure.Search;
 using Serilog;
+
+const string ServiceName = "docmind-api";
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,10 +16,12 @@ builder.Host.UseSerilog(
     (ctx, _, cfg) =>
         cfg.ReadFrom.Configuration(ctx.Configuration)
             .Enrich.FromLogContext()
-            .Enrich.WithProperty("service", "docmind-api")
+            .Enrich.WithProperty("service", ServiceName)
             .WriteTo.Console(new Serilog.Formatting.Json.JsonFormatter(renderMessage: true))
+            .AddDocMindOtlp(ctx.Configuration, ServiceName)
 );
 
+builder.Services.AddDocMindObservability(builder.Configuration, ServiceName);
 builder.Services.AddDocMindJwtAuth(builder.Configuration);
 builder.Services.AddDocMindInfrastructure();
 builder.Services.AddDocMindProcessing();

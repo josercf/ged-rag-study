@@ -28,6 +28,10 @@ networks:
     # Não usa `internal: true` pois Ollama precisa baixar modelos do registro
     # público. Isolamento de tráfego de saída é responsabilidade do host
     # (firewall). Em ambiente com mirror interno, ativar `internal: true`.
+  internal:
+    driver: bridge # API/Worker ↔ OTel Collector
+  obs:
+    driver: bridge # OTel Collector ↔ Prometheus/Tempo/Loki/Grafana
 
 # ------------------------------- Volumes ---------------------------------
 volumes:
@@ -38,6 +42,10 @@ volumes:
   neo4j_data:
   neo4j_logs:
   ollama_data:
+  prometheus_data:
+  tempo_data:
+  loki_data:
+  grafana_data:
 
 # --------------------------- Default hardening ---------------------------
 x-security: &security
@@ -249,3 +257,101 @@ services:
       #     - driver: nvidia
       #       count: 1
       #       capabilities: [gpu]
+
+  # ======================== Observabilidade (FASE 8) ======================
+  # Stack de telemetria: OTel Collector recebe OTLP de API/Worker e distribui
+  # para Prometheus (métricas), Tempo (traces) e Loki (logs). Grafana consome
+  # os três como datasources. Nenhum serviço de aplicação conhece os backends
+  # — só o Collector. Trocar backend vira mudança de yaml.
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.113.0
+    <<: *security
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    volumes:
+      - ./infra/otel/otel-collector.yml:/etc/otelcol-contrib/config.yaml:ro
+    networks:
+      - internal
+      - obs
+    depends_on:
+      prometheus:
+        condition: service_started
+      tempo:
+        condition: service_started
+      loki:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    <<: *security
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.enable-remote-write-receiver'
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - obs
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    <<: *security
+    command: ['-config.file=/etc/tempo.yml']
+    volumes:
+      - ./infra/tempo/tempo.yml:/etc/tempo.yml:ro
+      - tempo_data:/var/tempo
+    networks:
+      - obs
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  loki:
+    image: grafana/loki:3.3.2
+    <<: *security
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ./infra/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+    networks:
+      - obs
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    <<: *security
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    networks:
+      - obs
+    depends_on:
+      prometheus:
+        condition: service_started
+      tempo:
+        condition: service_started
+      loki:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          memory: 512M

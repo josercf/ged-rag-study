@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: docmind-dev
+
+# Remote-write receiver é habilitado via flag no docker-compose para
+# que o OTel Collector envie métricas via pipeline push.
+# Scrape jobs abaixo cobrem somente a auto-observação do Prometheus.
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

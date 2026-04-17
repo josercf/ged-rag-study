@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './auth/auth.service';
@@ -78,6 +78,13 @@ import { AuthService } from './auth/auth.service';
     `,
   ],
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   readonly auth = inject(AuthService);
+
+  ngOnInit(): void {
+    // Rodar auth init fora do construtor/bootstrap — o app já está
+    // renderizado antes dessa promise começar, evitando qualquer
+    // possibilidade de bloquear a UI.
+    void this.auth.init();
+  }
 }

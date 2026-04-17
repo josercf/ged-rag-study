@@ -5,39 +5,32 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: 'documents',
+    loadComponent: () => import('./home.component').then((m) => m.HomeComponent),
   },
   {
     path: 'callback',
-    loadComponent: () =>
-      import('./auth/callback.component').then((m) => m.CallbackComponent),
+    loadComponent: () => import('./auth/callback.component').then((m) => m.CallbackComponent),
   },
   {
     path: 'documents',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./documents/document-list.component').then(
-        (m) => m.DocumentListComponent,
-      ),
+      import('./documents/document-list.component').then((m) => m.DocumentListComponent),
   },
   {
     path: 'documents/:id',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./documents/document-detail.component').then(
-        (m) => m.DocumentDetailComponent,
-      ),
+      import('./documents/document-detail.component').then((m) => m.DocumentDetailComponent),
   },
   {
     path: 'upload',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./documents/upload.component').then((m) => m.UploadComponent),
+    loadComponent: () => import('./documents/upload.component').then((m) => m.UploadComponent),
   },
   {
     path: 'search',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./search/search.component').then((m) => m.SearchComponent),
+    loadComponent: () => import('./search/search.component').then((m) => m.SearchComponent),
   },
 ];

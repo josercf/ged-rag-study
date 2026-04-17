@@ -3,24 +3,33 @@ import { AuthConfig, OAuthService } from 'angular-oauth2-oidc';
 import { environment } from '../../environments/environment';
 
 /**
- * Serviço de autenticação sobre angular-oauth2-oidc com PKCE.
+ * Autenticação OIDC/PKCE sobre angular-oauth2-oidc.
  *
- * Decisões de segurança:
- *  - AUTH-04: responseType 'code' + PKCE (configurado abaixo)
- *  - AUTH-05: access token fica no storage da OAuthService (sessionStorage
- *    por default — melhor que localStorage, limpa ao fechar aba).
- *  - Refresh token idealmente em HttpOnly cookie (AUTH-06) — requer BFF;
- *    implementação inicial permanece em sessionStorage.
+ * Decisões:
+ *  - AUTH-04: Authorization Code + PKCE (responseType 'code')
+ *  - AUTH-05: access token em sessionStorage (default do OAuthService)
+ *  - Bootstrap NUNCA bloqueia — initLogin roda fora do appInitializer
+ *    e degrada graciosamente se Keycloak estiver indisponível.
+ *  - Sem setupAutomaticSilentRefresh nesta versão: gerava timers que
+ *    interagiam mal com change detection do Angular (RESULT_CODE_HUNG).
+ *    Renovação de token pode ser adicionada manualmente quando fizer
+ *    falta (usuário raramente permanece >15min em uma sessão sem
+ *    interagir com a API, que reimprime 401 → re-login).
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly oauth = inject(OAuthService);
+  private configured = false;
 
   readonly isAuthenticated = signal(false);
   readonly userName = signal<string | null>(null);
   readonly initFailed = signal(false);
 
-  configure(): void {
+  private configure(): void {
+    if (this.configured) {
+      return;
+    }
+
     const config: AuthConfig = {
       issuer: environment.auth.issuer,
       clientId: environment.auth.clientId,
@@ -30,23 +39,21 @@ export class AuthService {
       scope: environment.auth.scope,
       showDebugInformation: !environment.production,
       requireHttps: environment.auth.requireHttps,
-      useSilentRefresh: true,
-      silentRefreshRedirectUri: window.location.origin + '/assets/silent-refresh.html',
     };
 
     this.oauth.configure(config);
-    this.oauth.setupAutomaticSilentRefresh();
+    this.configured = true;
   }
 
   /**
-   * Carrega o discovery document + tenta recuperar sessão existente.
-   *
-   * NUNCA propaga exceção NEM pendura — qualquer falha ou lentidão no
-   * Keycloak degrada para "não autenticado", permitindo a UI mostrar
-   * tela de login manual. Bloquear o bootstrap é UX terrível.
+   * Carrega discovery + tenta login. Chamado pelo AppComponent após o
+   * primeiro render — nunca bloqueia bootstrap, nunca propaga exceção.
+   * Deadline de 5s protege contra Keycloak pendurado.
    */
-  async initLogin(): Promise<void> {
+  async init(): Promise<void> {
     console.log('[auth] init starting; issuer =', environment.auth.issuer);
+    this.configure();
+
     const deadline = new Promise<'timeout'>((resolve) =>
       setTimeout(() => resolve('timeout'), 5000),
     );
@@ -58,14 +65,13 @@ export class AuthService {
       ]);
 
       if (result === 'timeout') {
-        console.warn('[auth] discovery document took >5s — giving up and showing UI anyway.');
+        console.warn('[auth] discovery document took >5s — showing UI anyway.');
         this.initFailed.set(true);
         return;
       }
 
-      console.log('[auth] init OK; authenticated =', this.oauth.hasValidAccessToken());
       this.refreshState();
-      this.oauth.events.subscribe(() => this.refreshState());
+      console.log('[auth] init OK; authenticated =', this.isAuthenticated());
     } catch (err) {
       console.warn('[auth] initialization failed:', err);
       this.initFailed.set(true);
@@ -73,6 +79,7 @@ export class AuthService {
   }
 
   login(): void {
+    this.configure();
     this.oauth.initCodeFlow();
   }
 

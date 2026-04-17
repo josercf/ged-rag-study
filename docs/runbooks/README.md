@@ -6,7 +6,7 @@ operação, recuperação, manutenção.
 | Runbook                                  | Quando usar                                                                       |
 | ---------------------------------------- | --------------------------------------------------------------------------------- |
 | [backup-restore.md](backup-restore.md)   | Backup e restauração de volumes Docker (Postgres, MinIO, Keycloak, Neo4j, Qdrant) |
-| [rotate-secrets.md](rotate-secrets.md)   | Rotação de senhas e API keys da stack (TBD na FASE 2)                             |
+| [rotate-secrets.md](rotate-secrets.md)   | Rotação de senhas e API keys da stack                                             |
 | [bootstrap-stack.md](bootstrap-stack.md) | Subir stack do zero em máquina nova                                               |
 
 ## Convenções

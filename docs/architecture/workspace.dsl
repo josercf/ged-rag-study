@@ -8,9 +8,8 @@
  * Níveis C4 representados:
  *   1. System Context  — ator, sistema e dependências externas
  *   2. Container       — processos que compõem o sistema
- *   3. Deployment      — segmentação de rede Docker
- *
- * Component (nível 3 detalhado) será adicionado à medida que cada fase é implementada.
+ *   3. Component       — componentes internos de API e Worker
+ *   4. Deployment      — segmentação de rede Docker
  */
 
 workspace "DocMind" "Sistema self-hosted de gestão de documentos com IA" {
@@ -29,8 +28,28 @@ workspace "DocMind" "Sistema self-hosted de gestão de documentos com IA" {
         docmind = softwareSystem "DocMind" "Gestão de documentos com classificação e busca semântica" {
 
             spa      = container "Angular SPA"          "UI de upload, listagem e busca"                 "Angular 19"     "WebApp"
-            api      = container "ASP.NET API"          "REST API de upload, documentos, busca e RAG"    "ASP.NET Core 10" "Api"
-            worker   = container "Processing Worker"     "Pipeline de extração, embedding e classificação" ".NET Worker"    "Worker"
+
+            # ----- API containers com componentes internos -----
+            api = container "ASP.NET API" "REST API de upload, documentos, busca e RAG" "ASP.NET Core 10" "Api" {
+                documentsController = component "DocumentsController" "Endpoints /api/v1/documents (upload, list, get, download)" "Controller"
+                searchController    = component "SearchController" "Endpoints /api/v1/search e /search/ask (rate-limited)" "Controller"
+                graphController     = component "GraphController" "Endpoints /related, /labels/{}/documents, /topics" "Controller"
+                jwtAuth             = component "JWT Auth middleware" "Valida tokens Keycloak, extrai claim tenant_id" "Middleware"
+                uploadHandler       = component "UploadDocumentHandler" "Valida PDF, dedup por SHA-256, persiste + publica evento" "Application handler"
+                searchService       = component "SemanticSearchService" "Orquestra embed → Qdrant → (RAG) chat completion" "Application service"
+                tenantInterceptor   = component "TenantSessionInterceptor" "SET app.tenant_id antes de cada query (RLS)" "EF Core interceptor"
+                obsExt              = component "ObservabilityExtensions" "Wire OTel traces/metrics + Serilog OTLP" "Composition"
+            }
+
+            worker = container "Processing Worker" "Pipeline de extração, embedding e indexação" ".NET Worker" "Worker" {
+                consumer          = component "DocumentUploadedConsumer" "MassTransit consumer: orquestra o pipeline" "MassTransit consumer"
+                textExtractor     = component "PdfPigTextExtractor" "Extrai texto de PDFs nativos" "PdfPig"
+                textChunker       = component "TextChunker" "Particiona texto em chunks com overlap" "Application"
+                embeddingService  = component "OllamaEmbeddingService" "Gera embeddings bge-m3 via Ollama (batch)" "Application impl"
+                vectorStore       = component "QdrantVectorStore" "Upsert de chunks no Qdrant (tenant_id filter)" "Application impl"
+                graphRepository   = component "Neo4jGraphRepository" "Indexa documento e labels no grafo" "Application impl"
+                workerTenantCtx   = component "WorkerTenantContext" "Propaga tenant por mensagem (scoped)" "Infrastructure"
+            }
 
             keycloak = container "Keycloak"              "Identity Provider (OIDC/OAuth2 + PKCE)"         "Keycloak 26"    "Auth"
             postgres = container "PostgreSQL"            "Metadados, labels, audit log (RLS)"             "Postgres 17"    "Database"
@@ -52,6 +71,22 @@ workspace "DocMind" "Sistema self-hosted de gestão de documentos com IA" {
         docmind.spa      -> docmind.keycloak "Autentica (OIDC + PKCE)"             "HTTPS"
         docmind.spa      -> docmind.api      "Chama endpoints com Bearer JWT"      "HTTPS/JSON"
         docmind.api      -> docmind.keycloak "Valida tokens (JWKS)"                "HTTPS"
+
+        # ----- Component-level: API -----
+        docmind.api.documentsController -> docmind.api.uploadHandler     "delega upload"
+        docmind.api.documentsController -> docmind.api.jwtAuth           "protegido por"
+        docmind.api.searchController    -> docmind.api.searchService     "delega busca/RAG"
+        docmind.api.graphController     -> docmind.api.searchService     "não — usa repos do grafo"
+        docmind.api.uploadHandler       -> docmind.api.tenantInterceptor "escreve via EF Core"
+        docmind.api.searchService       -> docmind.api.tenantInterceptor "lê metadados via EF Core"
+
+        # ----- Component-level: Worker -----
+        docmind.worker.consumer -> docmind.worker.workerTenantCtx   "assign(tenantId) por msg"
+        docmind.worker.consumer -> docmind.worker.textExtractor     "extrai texto"
+        docmind.worker.consumer -> docmind.worker.textChunker       "particiona em chunks"
+        docmind.worker.consumer -> docmind.worker.embeddingService  "gera embeddings"
+        docmind.worker.consumer -> docmind.worker.vectorStore       "upserta no Qdrant"
+        docmind.worker.consumer -> docmind.worker.graphRepository   "indexa no grafo"
 
         # ----- API internal dependencies -----
         docmind.api -> docmind.postgres "Lê/escreve metadados (RLS)"       "TCP 5432"
@@ -117,6 +152,18 @@ workspace "DocMind" "Sistema self-hosted de gestão de documentos com IA" {
             description "Nível 2: processos e armazenamentos que compõem o DocMind."
         }
 
+        component docmind.api "ApiComponents" {
+            include *
+            autoLayout
+            description "Nível 3 — API: controllers, handlers de aplicação, middleware e interceptors."
+        }
+
+        component docmind.worker "WorkerComponents" {
+            include *
+            autoLayout
+            description "Nível 3 — Worker: consumer e pipeline de processamento (PdfPig → Chunker → Ollama → Qdrant/Neo4j)."
+        }
+
         deployment docmind "Docker Host" "Deployment" {
             include *
             autoLayout
@@ -178,6 +225,61 @@ workspace "DocMind" "Sistema self-hosted de gestão de documentos com IA" {
             element "Observability" {
                 background #616161
                 color #ffffff
+            }
+            element "Controller" {
+                background #0d47a1
+                color #ffffff
+                shape Component
+            }
+            element "Middleware" {
+                background #4527a0
+                color #ffffff
+                shape Component
+            }
+            element "Application handler" {
+                background #1b5e20
+                color #ffffff
+                shape Component
+            }
+            element "Application service" {
+                background #1b5e20
+                color #ffffff
+                shape Component
+            }
+            element "Application" {
+                background #2e7d32
+                color #ffffff
+                shape Component
+            }
+            element "Application impl" {
+                background #33691e
+                color #ffffff
+                shape Component
+            }
+            element "Composition" {
+                background #616161
+                color #ffffff
+                shape Component
+            }
+            element "EF Core interceptor" {
+                background #6a1b9a
+                color #ffffff
+                shape Component
+            }
+            element "Infrastructure" {
+                background #37474f
+                color #ffffff
+                shape Component
+            }
+            element "MassTransit consumer" {
+                background #bf360c
+                color #ffffff
+                shape Component
+            }
+            element "PdfPig" {
+                background #37474f
+                color #ffffff
+                shape Component
             }
         }
     }

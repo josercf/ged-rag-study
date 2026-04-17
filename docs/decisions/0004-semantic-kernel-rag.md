@@ -1,6 +1,6 @@
 # ADR-0004 — Semantic Kernel para Busca Semântica e RAG
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0008](0008-ollamasharp-over-semantic-kernel.md)
 - **Data:** 2026-04-16
 - **Tomadores de decisão:** José Romualdo
 - **Fase relacionada:** FASE 4-B do PLANNING.md

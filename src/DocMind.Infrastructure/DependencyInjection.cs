@@ -31,6 +31,7 @@ public static class DependencyInjection
         AddMinio(services);
 
         services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<ILabelRepository, LabelRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<UploadDocumentHandler>();

@@ -74,6 +74,42 @@ public sealed class DocumentUploadedConsumerTests
     }
 
     [Fact]
+    public async Task Consume_DiscardsLabelsBelowConfidenceThreshold()
+    {
+        var fixture = new Fixture();
+        var doc = fixture.SeedDocument();
+        fixture.Classifier.NextResult = new DocMind.Application.Processing.Classification(
+            Category: "contrato",
+            Labels: new[]
+            {
+                new DocMind.Application.Processing.ClassifiedLabel("alta", 0.9),
+                new DocMind.Application.Processing.ClassifiedLabel("limite", 0.5),
+                new DocMind.Application.Processing.ClassifiedLabel("baixa", 0.3),
+            },
+            Topics: new[] { "NDA" },
+            Summary: "",
+            Language: "pt"
+        );
+
+        await using var provider = fixture.BuildProvider();
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        await harness.Bus.Publish(new DocumentUploadedMessage(doc.Id, fixture.Tenant.Value));
+        await harness
+            .GetConsumerHarness<DocumentUploadedConsumer>()
+            .Consumed.Any<DocumentUploadedMessage>();
+
+        fixture.Labels.Assignments.Should().HaveCount(2);
+        fixture.Labels.Assignments.Select(a => a.Confidence).Should().OnlyContain(c => c >= 0.5);
+        fixture.Labels.Labels.Select(l => l.Name).Should().Contain(new[] { "alta", "limite" });
+        fixture.Labels.Labels.Select(l => l.Name).Should().NotContain("baixa");
+        fixture.Classifier.Calls.Should().Be(1);
+
+        await harness.Stop();
+    }
+
+    [Fact]
     public async Task Consume_WhenExtractorThrows_MarksFailed_AndRethrowsForRetry()
     {
         var fixture = new Fixture { ExtractorThrows = new InvalidDataException("Corrupted PDF") };
@@ -114,6 +150,8 @@ public sealed class DocumentUploadedConsumerTests
         public FakeEmbedder Embedder { get; } = new();
         public FakeVectorStore Vectors { get; } = new();
         public FakeGraphRepository Graph { get; } = new();
+        public FakeClassifier Classifier { get; } = new();
+        public FakeLabelRepository Labels { get; } = new();
         public FakeAuditLog Audit { get; } = new();
         public FakeUnitOfWork Uow { get; } = new();
         public Exception? ExtractorThrows { get; init; }
@@ -151,6 +189,8 @@ public sealed class DocumentUploadedConsumerTests
             services.AddSingleton<IEmbeddingService>(Embedder);
             services.AddSingleton<IVectorStore>(Vectors);
             services.AddSingleton<DocMind.Application.Graph.IGraphRepository>(Graph);
+            services.AddSingleton<DocMind.Application.Processing.IClassifier>(Classifier);
+            services.AddSingleton<DocMind.Application.Documents.ILabelRepository>(Labels);
             services.AddSingleton<IAuditLogRepository>(Audit);
             services.AddSingleton<IUnitOfWork>(Uow);
             services.AddSingleton(TimeProvider.System);
@@ -335,5 +375,55 @@ public sealed class DocumentUploadedConsumerTests
         ) => Task.FromResult<IReadOnlyList<DocMind.Application.Graph.GraphTopic>>(
             Array.Empty<DocMind.Application.Graph.GraphTopic>()
         );
+    }
+
+    public sealed class FakeClassifier : DocMind.Application.Processing.IClassifier
+    {
+        public int Calls { get; private set; }
+        public DocMind.Application.Processing.Classification NextResult { get; set; } =
+            new(
+                Category: "outros",
+                Labels: new[] { new DocMind.Application.Processing.ClassifiedLabel("contrato", 0.88) },
+                Topics: new[] { "LGPD" },
+                Summary: "resumo de teste",
+                Language: "pt"
+            );
+
+        public Task<DocMind.Application.Processing.Classification> ClassifyAsync(
+            string text,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Calls++;
+            return Task.FromResult(NextResult);
+        }
+    }
+
+    public sealed class FakeLabelRepository : DocMind.Application.Documents.ILabelRepository
+    {
+        public List<DocMind.Domain.Labels.Label> Labels { get; } = new();
+        public List<DocMind.Domain.Labels.DocumentLabel> Assignments { get; } = new();
+
+        public Task<DocMind.Domain.Labels.Label> GetOrCreateAsync(
+            TenantId tenantId,
+            string name,
+            CancellationToken cancellationToken = default
+        )
+        {
+            var normalized = name.Trim();
+            var existing = Labels.FirstOrDefault(l =>
+                string.Equals(l.Name, normalized, StringComparison.OrdinalIgnoreCase)
+            );
+            if (existing is not null)
+            {
+                return Task.FromResult(existing);
+            }
+            var created = DocMind.Domain.Labels.Label.Create(tenantId, name);
+            Labels.Add(created);
+            return Task.FromResult(created);
+        }
+
+        public void AddDocumentLabel(DocMind.Domain.Labels.DocumentLabel assignment) =>
+            Assignments.Add(assignment);
     }
 }

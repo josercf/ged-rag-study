@@ -6,6 +6,7 @@ using DocMind.Application.Processing;
 using DocMind.Application.Tenancy;
 using DocMind.Domain.Auditing;
 using DocMind.Domain.Documents;
+using DocMind.Domain.Labels;
 using DocMind.Domain.Tenancy;
 using MassTransit;
 using Microsoft.Extensions.Logging;
@@ -38,6 +39,8 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
     private readonly IEmbeddingService _embeddings;
     private readonly IVectorStore _vectors;
     private readonly IGraphRepository _graph;
+    private readonly IClassifier _classifier;
+    private readonly ILabelRepository _labels;
     private readonly IAuditLogRepository _audit;
     private readonly IUnitOfWork _uow;
     private readonly IWorkerTenantContext _tenantContext;
@@ -51,6 +54,8 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
         IEmbeddingService embeddings,
         IVectorStore vectors,
         IGraphRepository graph,
+        IClassifier classifier,
+        ILabelRepository labels,
         IAuditLogRepository audit,
         IUnitOfWork uow,
         IWorkerTenantContext tenantContext,
@@ -64,6 +69,8 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
         _embeddings = embeddings;
         _vectors = vectors;
         _graph = graph;
+        _classifier = classifier;
+        _labels = labels;
         _audit = audit;
         _uow = uow;
         _tenantContext = tenantContext;
@@ -171,23 +178,43 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
             .UpsertChunksAsync(doc.TenantId, doc.Id, vectorChunks, ct)
             .ConfigureAwait(false);
 
-        // 6. Indexação no grafo (FASE 6). Classificação ainda não produz
-        // labels/tópicos — indexamos apenas o documento com seu título.
+        // 6. Classificação com Gemma 4 — gera categoria, labels e tópicos.
+        // Labels com confidence < 0.5 são descartadas; <= 5 persistidas.
+        doc.TransitionTo(DocumentStatus.Classifying, _clock);
+        await _uow.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        var classification = await _classifier
+            .ClassifyAsync(text, ct)
+            .ConfigureAwait(false);
+
+        var persistedLabels = new List<GraphLabelAssignment>();
+        foreach (var classified in classification.Labels)
+        {
+            if (classified.Confidence < 0.5)
+            {
+                continue;
+            }
+            var label = await _labels
+                .GetOrCreateAsync(doc.TenantId, classified.Name, ct)
+                .ConfigureAwait(false);
+            _labels.AddDocumentLabel(
+                DocumentLabel.ByAi(doc.TenantId, doc.Id, label.Id, classified.Confidence, _clock)
+            );
+            persistedLabels.Add(new GraphLabelAssignment(label.Name, classified.Confidence));
+        }
+
+        // 7. Indexação no grafo com labels e tópicos reais.
         await _graph
             .IndexDocumentAsync(
                 doc.TenantId,
                 doc.Id,
                 doc.Filename,
-                Array.Empty<GraphLabelAssignment>(),
-                Array.Empty<string>(),
+                persistedLabels,
+                classification.Topics,
                 ct
             )
             .ConfigureAwait(false);
 
-        // 7. Transição final. A classificação (labels via Gemma) vira num
-        // passo subsequente (FASE 5-B ainda por fazer) — por ora pulamos
-        // direto para Processed após embedding + indexação.
-        doc.TransitionTo(DocumentStatus.Classifying, _clock);
         doc.TransitionTo(DocumentStatus.Processed, _clock);
         _audit.Add(
             AuditEntry.Record(

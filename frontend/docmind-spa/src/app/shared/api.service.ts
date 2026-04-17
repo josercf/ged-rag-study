@@ -15,6 +15,7 @@ export interface DocumentDetail extends DocumentSummary {
   mimeType: string;
   hash: string;
   failureReason: string | null;
+  summary: string | null;
   updatedAt: string;
 }
 
@@ -85,10 +86,11 @@ export class ApiService {
   }
 
   search(query: string, topK = 10): Observable<{ results: SearchResult[] }> {
-    return this.http.post<{ results: SearchResult[] }>(
-      `${this.base}/v1/search`,
-      { query, topK, minScore: 0.7 },
-    );
+    return this.http.post<{ results: SearchResult[] }>(`${this.base}/v1/search`, {
+      query,
+      topK,
+      minScore: 0.7,
+    });
   }
 
   ask(question: string): Observable<RagAnswer> {

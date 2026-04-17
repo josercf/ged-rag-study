@@ -73,6 +73,49 @@ public sealed class DocumentTests
     }
 
     [Fact]
+    public void AssignSummary_StoresTrimmedValue_WhenInClassifying()
+    {
+        var doc = Document.Upload(Tenant, "a.pdf", "application/pdf", 10, Hash);
+        doc.TransitionTo(DocumentStatus.Extracting);
+        doc.TransitionTo(DocumentStatus.Embedding);
+        doc.TransitionTo(DocumentStatus.Classifying);
+
+        doc.AssignSummary("  Resumo sobre contrato.  ");
+
+        doc.Summary.Should().Be("Resumo sobre contrato.");
+    }
+
+    [Fact]
+    public void AssignSummary_NullOrBlank_ClearsField()
+    {
+        var doc = Document.Upload(Tenant, "a.pdf", "application/pdf", 10, Hash);
+        doc.TransitionTo(DocumentStatus.Extracting);
+        doc.TransitionTo(DocumentStatus.Embedding);
+        doc.TransitionTo(DocumentStatus.Classifying);
+        doc.AssignSummary("inicial");
+
+        doc.AssignSummary("   ");
+
+        doc.Summary.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(DocumentStatus.Received)]
+    [InlineData(DocumentStatus.Extracting)]
+    public void AssignSummary_Throws_BeforeClassifying(DocumentStatus state)
+    {
+        var doc = Document.Upload(Tenant, "a.pdf", "application/pdf", 10, Hash);
+        if (state == DocumentStatus.Extracting)
+        {
+            doc.TransitionTo(DocumentStatus.Extracting);
+        }
+
+        var act = () => doc.AssignSummary("qualquer coisa");
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
     public void Fail_FromAnyNonTerminalStateIsAllowed()
     {
         var doc = Document.Upload(Tenant, "a.pdf", "application/pdf", 10, Hash);

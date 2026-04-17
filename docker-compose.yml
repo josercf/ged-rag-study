@@ -91,8 +91,10 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
-      # Default bucket encryption: AES-256 server-side (CRY-02 / UP-05).
-      MINIO_KMS_AUTO_ENCRYPTION: 'on'
+      # SSE-S3 é aplicada por objeto pelo MinioStorageService (PutObject com
+      # SSES3() encryption option). MINIO_KMS_AUTO_ENCRYPTION exige um KES
+      # server ativo; em produção com compliance estrito, subir KES
+      # separado e reativar a flag aqui.
     volumes:
       - minio_data:/data
     healthcheck:

@@ -56,6 +56,24 @@ internal sealed class MinioStorageService : IStorageService
         await _client.PutObjectAsync(args, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task DownloadAsync(
+        StorageKey key,
+        Stream destination,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        var bucket = ResolveBucket();
+        var args = new GetObjectArgs()
+            .WithBucket(bucket)
+            .WithObject(ObjectName(key))
+            .WithCallbackStream(
+                async (stream, ct) =>
+                    await stream.CopyToAsync(destination, ct).ConfigureAwait(false)
+            );
+        await _client.GetObjectAsync(args, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task RemoveAsync(StorageKey key, CancellationToken cancellationToken = default)
     {
         var bucket = ResolveBucket();

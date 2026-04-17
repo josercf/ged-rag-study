@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Testcontainers.Minio;
 using Testcontainers.PostgreSql;
+using Testcontainers.RabbitMq;
 
 namespace DocMind.Api.Tests.UploadFlow;
 
@@ -40,11 +41,19 @@ public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLif
         .WithPassword("minio-admin-pw")
         .Build();
 
+    private readonly RabbitMqContainer _rabbit = new RabbitMqBuilder()
+        .WithImage("rabbitmq:4-management-alpine")
+        .WithUsername("docmind")
+        .WithPassword("rabbit-pw-test")
+        .Build();
+
     private string _appConnectionString = string.Empty;
 
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _minio.StartAsync()).ConfigureAwait(false);
+        await Task
+            .WhenAll(_postgres.StartAsync(), _minio.StartAsync(), _rabbit.StartAsync())
+            .ConfigureAwait(false);
 
         // Migrations como superuser
         var adminCs = _postgres.GetConnectionString();
@@ -82,7 +91,11 @@ public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLif
     }
 
     public new Task DisposeAsync() =>
-        Task.WhenAll(_postgres.DisposeAsync().AsTask(), _minio.DisposeAsync().AsTask());
+        Task.WhenAll(
+            _postgres.DisposeAsync().AsTask(),
+            _minio.DisposeAsync().AsTask(),
+            _rabbit.DisposeAsync().AsTask()
+        );
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -108,6 +121,13 @@ public sealed class UploadApiFactory : WebApplicationFactory<Program>, IAsyncLif
                         ["Minio:AccessKey"] = "minio-admin",
                         ["Minio:SecretKey"] = "minio-admin-pw",
                         ["Minio:UseSsl"] = "false",
+                        ["RabbitMq:Host"] = _rabbit.Hostname,
+                        ["RabbitMq:Port"] = _rabbit.GetMappedPublicPort(5672).ToString(
+                            System.Globalization.CultureInfo.InvariantCulture
+                        ),
+                        ["RabbitMq:VirtualHost"] = "/",
+                        ["RabbitMq:Username"] = "docmind",
+                        ["RabbitMq:Password"] = "rabbit-pw-test",
                     }
                 )
         );

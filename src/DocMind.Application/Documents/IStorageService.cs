@@ -23,6 +23,16 @@ public interface IStorageService
     );
 
     /// <summary>
+    /// Baixa o conteúdo do objeto para o <paramref name="destination"/>.
+    /// Usado por consumidores internos (Worker) — não exige assinatura URL.
+    /// </summary>
+    Task DownloadAsync(
+        StorageKey key,
+        Stream destination,
+        CancellationToken cancellationToken = default
+    );
+
+    /// <summary>
     /// Remove o objeto. Chamado em rollback quando a persistência dos
     /// metadados falha após o upload do binário.
     /// </summary>

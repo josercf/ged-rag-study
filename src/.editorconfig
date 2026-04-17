@@ -26,6 +26,7 @@ dotnet_diagnostic.CA1873.severity = none
 [*Tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1507.severity = none
+dotnet_diagnostic.CA1861.severity = none
 
 # Migrations são código gerado pelo EF — não editamos manualmente, salvo
 # blocos anotados. Desliga analisadores que produzem ruído em scaffold.

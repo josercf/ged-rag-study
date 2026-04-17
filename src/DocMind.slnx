@@ -7,4 +7,6 @@
   <Project Path="DocMind.Domain/DocMind.Domain.csproj" />
   <Project Path="DocMind.Infrastructure.Tests/DocMind.Infrastructure.Tests.csproj" />
   <Project Path="DocMind.Infrastructure/DocMind.Infrastructure.csproj" />
+  <Project Path="DocMind.Worker.Tests/DocMind.Worker.Tests.csproj" />
+  <Project Path="DocMind.Worker/DocMind.Worker.csproj" />
 </Solution>

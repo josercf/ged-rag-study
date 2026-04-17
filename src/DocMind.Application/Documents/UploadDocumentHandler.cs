@@ -25,6 +25,7 @@ public sealed class UploadDocumentHandler
     private readonly IAuditLogRepository _audit;
     private readonly IUnitOfWork _uow;
     private readonly ICurrentTenant _currentTenant;
+    private readonly IDocumentEventPublisher _publisher;
     private readonly UploadOptions _options;
     private readonly TimeProvider _clock;
     private readonly ILogger<UploadDocumentHandler> _log;
@@ -35,6 +36,7 @@ public sealed class UploadDocumentHandler
         IAuditLogRepository audit,
         IUnitOfWork uow,
         ICurrentTenant currentTenant,
+        IDocumentEventPublisher publisher,
         IOptions<UploadOptions> options,
         TimeProvider clock,
         ILogger<UploadDocumentHandler> log
@@ -45,6 +47,7 @@ public sealed class UploadDocumentHandler
         _audit = audit;
         _uow = uow;
         _currentTenant = currentTenant;
+        _publisher = publisher;
         _options = options.Value;
         _clock = clock;
         _log = log;
@@ -146,6 +149,26 @@ public sealed class UploadDocumentHandler
             // Rollback do binário — evita órfão no MinIO se o DB caiu.
             await _storage.RemoveAsync(document.StorageKey, CancellationToken.None);
             throw;
+        }
+
+        // 6. Publica evento para o worker processar. Falha aqui é tratada como
+        // warning — o documento já está persistido; um job de reconciliação
+        // (fase futura) pode re-publicar se necessário.
+        try
+        {
+            await _publisher.PublishUploadedAsync(
+                new DocumentUploadedMessage(document.Id, tenantId.Value),
+                cancellationToken
+            );
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(
+                ex,
+                "Failed to publish DocumentUploaded for {DocumentId}; document is saved "
+                    + "but processing will not start until re-published.",
+                document.Id
+            );
         }
 
         return new UploadDocumentResult(document.Id);

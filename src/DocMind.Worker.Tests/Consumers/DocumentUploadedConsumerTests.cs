@@ -41,6 +41,7 @@ public sealed class DocumentUploadedConsumerTests
         consumed.Should().BeTrue();
 
         fixture.Document.Status.Should().Be(DocumentStatus.Processed);
+        fixture.Document.Summary.Should().Be("resumo de teste");
         fixture.Vectors.UpsertedChunks.Should().HaveCount(2);
         fixture.Vectors.UpsertedChunks.Should().OnlyContain(c => c.Embedding.Length == 3);
         fixture.Audit.Entries.Should().Contain(e => e.Action == "document.processed");

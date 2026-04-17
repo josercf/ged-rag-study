@@ -13,6 +13,14 @@ import { ApiService, DocumentDetail } from '../shared/api.service';
 
       @if (doc()) {
         <h2>{{ doc()!.filename }}</h2>
+
+        @if (doc()!.summary) {
+          <section class="summary">
+            <h3>Resumo</h3>
+            <p>{{ doc()!.summary }}</p>
+          </section>
+        }
+
         <dl>
           <dt>Status</dt>
           <dd>{{ doc()!.status }}</dd>
@@ -46,6 +54,20 @@ import { ApiService, DocumentDetail } from '../shared/api.service';
       }
       dd {
         margin-left: 1rem;
+      }
+      .summary {
+        margin: 1rem 0;
+        padding: 0.75rem 1rem;
+        background: #f5f5f5;
+        border-left: 4px solid #1565c0;
+        border-radius: 2px;
+      }
+      .summary h3 {
+        margin: 0 0 0.5rem 0;
+        font-size: 1rem;
+      }
+      .summary p {
+        margin: 0;
       }
       .error {
         color: #b00020;

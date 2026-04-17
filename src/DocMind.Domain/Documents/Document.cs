@@ -19,6 +19,13 @@ public sealed class Document : Entity<Guid>
     public StorageKey StorageKey { get; private set; }
     public DocumentStatus Status { get; private set; }
     public string? FailureReason { get; private set; }
+
+    /// <summary>
+    /// Resumo gerado pelo classificador (Gemma). Populado após a etapa
+    /// Classifying. Opcional — se o modelo não retornar, permanece null.
+    /// </summary>
+    public string? Summary { get; private set; }
+
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -89,6 +96,26 @@ public sealed class Document : Entity<Guid>
         {
             Raise(new DocumentProcessed(Id, TenantId, UpdatedAt));
         }
+    }
+
+    /// <summary>
+    /// Anota o resumo produzido pela classificação. Aceita null/vazio
+    /// como "classificador não gerou resumo" — neste caso limpa o campo.
+    /// Só faz sentido ser chamado quando o documento está em Classifying
+    /// ou posterior; chamadas antes disso lançam.
+    /// </summary>
+    public void AssignSummary(string? summary, TimeProvider? clock = null)
+    {
+        if (Status is DocumentStatus.Received or DocumentStatus.Extracting)
+        {
+            throw new InvalidOperationException(
+                $"Cannot assign summary before classification (status={Status})."
+            );
+        }
+
+        var trimmed = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim();
+        Summary = trimmed;
+        UpdatedAt = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
     }
 
     public void Fail(string reason, TimeProvider? clock = null)

@@ -46,6 +46,8 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
 
         builder.Property(d => d.FailureReason).HasColumnName("failure_reason").HasMaxLength(2000);
 
+        builder.Property(d => d.Summary).HasColumnName("summary").HasMaxLength(2000);
+
         builder.Property(d => d.CreatedAt).HasColumnName("created_at").IsRequired();
 
         builder.Property(d => d.UpdatedAt).HasColumnName("updated_at").IsRequired();

@@ -102,6 +102,7 @@ public sealed class DocumentsController : ControllerBase
                 hash = doc.Hash.Value,
                 status = doc.Status.ToString(),
                 failureReason = doc.FailureReason,
+                summary = doc.Summary,
                 createdAt = doc.CreatedAt,
                 updatedAt = doc.UpdatedAt,
             }

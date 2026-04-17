@@ -203,6 +203,9 @@ public sealed class DocumentUploadedConsumer : IConsumer<DocumentUploadedMessage
             persistedLabels.Add(new GraphLabelAssignment(label.Name, classified.Confidence));
         }
 
+        // Persiste o resumo gerado pelo modelo (pode ser vazio).
+        doc.AssignSummary(classification.Summary, _clock);
+
         // 7. Indexação no grafo com labels e tópicos reais.
         await _graph
             .IndexDocumentAsync(

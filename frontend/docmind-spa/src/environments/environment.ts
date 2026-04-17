@@ -1,15 +1,17 @@
 /**
- * Produção: URLs relativas — assume mesmo host (proxy reverso).
+ * Default (dev). `ng serve` e `ng build` sem --configuration=production
+ * usam este arquivo. Para produção, angular.json faz fileReplacement
+ * para environment.production.ts.
  */
 export const environment = {
-  production: true,
-  apiBaseUrl: '/api',
+  production: false,
+  apiBaseUrl: 'http://localhost:5000/api',
   auth: {
-    issuer: '/realms/docmind',
+    issuer: 'http://localhost:8080/realms/docmind',
     clientId: 'docmind-spa',
     redirectUri: window.location.origin + '/callback',
     postLogoutRedirectUri: window.location.origin,
     scope: 'openid profile email',
-    requireHttps: true,
+    requireHttps: false,
   },
 };

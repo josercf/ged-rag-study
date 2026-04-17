@@ -1,0 +1,63 @@
+#!/usr/bin/env sh
+# ==========================================================
+# DocMind pre-push hook
+# Full checks (<2min): full secret scan + build + unit tests.
+# ==========================================================
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "▶ pre-push: full validation"
+
+# ----- 1. TruffleHog full git scan on new commits -----
+if ! command -v trufflehog >/dev/null 2>&1; then
+  echo "✖ trufflehog not found. Install with: brew install trufflehog"
+  exit 1
+fi
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO_SHA" ] && continue  # branch deletion
+
+  if [ "$remote_sha" = "$ZERO_SHA" ]; then
+    # New branch — scan all commits reachable from local_sha
+    # but not from any other remote branch.
+    range_args="--branch=$local_sha"
+  else
+    range_args="--since-commit=$remote_sha --branch=$local_sha"
+  fi
+
+  echo "  scanning $local_ref"
+  # shellcheck disable=SC2086
+  if ! trufflehog git "file://$ROOT" \
+      $range_args \
+      --only-verified \
+      --fail \
+      --no-update \
+      --exclude-paths "$ROOT/.trufflehog-exclude" \
+      2>&1; then
+    echo "✖ TruffleHog detected verified secrets in pushed commits."
+    exit 1
+  fi
+done
+
+# ----- 2. .NET build + unit tests (only if solution exists) -----
+if ls src/*.sln >/dev/null 2>&1; then
+  echo "  dotnet build"
+  dotnet build src --nologo --verbosity quiet
+
+  echo "  dotnet test (unit only)"
+  dotnet test src --no-build --nologo --verbosity quiet \
+    --filter "Category=Unit" \
+    --logger "console;verbosity=minimal"
+fi
+
+# ----- 3. Frontend build (only if frontend exists) -----
+if [ -f "frontend/package.json" ]; then
+  echo "  frontend build"
+  (cd frontend && npm run build --silent)
+fi
+
+echo "✔ pre-push OK"

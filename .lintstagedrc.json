@@ -1,0 +1,4 @@
+{
+  "*.{ts,js,json,md,yml,yaml}": ["prettier --write"],
+  "src/**/*.cs": ["dotnet format --include"]
+}

@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Least-privilege token by default; individual jobs override if needed.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan-secrets:
+    name: TruffleHog (verified secrets)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history for diff scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: TruffleHog OSS
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          extra_args: --only-verified --exclude-paths=.trufflehog-exclude
+
+  lint-format:
+    name: Lint & Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install tooling
+        run: npm ci
+
+      - name: Prettier check
+        run: npm run format:check
+
+      - name: Commitlint (PR commits)
+        if: github.event_name == 'pull_request'
+        run: |
+          npx commitlint \
+            --from=${{ github.event.pull_request.base.sha }} \
+            --to=${{ github.event.pull_request.head.sha }} \
+            --verbose
+
+  build-api:
+    name: Build & Test .NET
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Skip if no solution yet
+        id: check
+        run: |
+          if ls src/*.sln >/dev/null 2>&1; then
+            echo "has_solution=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_solution=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore
+        if: steps.check.outputs.has_solution == 'true'
+        run: dotnet restore src
+
+      - name: Build
+        if: steps.check.outputs.has_solution == 'true'
+        run: dotnet build src --no-restore --configuration Release
+
+      - name: Test
+        if: steps.check.outputs.has_solution == 'true'
+        run: dotnet test src --no-build --configuration Release --logger "trx" --collect:"XPlat Code Coverage"
+
+  build-frontend:
+    name: Build Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Skip if no frontend yet
+        id: check
+        run: |
+          if [ -f frontend/package.json ]; then
+            echo "has_frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_frontend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install & build
+        if: steps.check.outputs.has_frontend == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm test -- --watch=false --browsers=ChromeHeadless

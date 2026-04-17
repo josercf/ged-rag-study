@@ -1,0 +1,90 @@
+# ===== Secrets & Environment =====
+.env
+.env.*
+!.env.example
+*.env.local
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Local.json
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+
+# ===== .NET =====
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Ll]og/
+[Ll]ogs/
+TestResult*/
+[Bb]uild[Ll]og.*
+*.VisualState.xml
+TestResults/
+coverage/
+coverage.xml
+*.coverage
+*.coveragexml
+.dotnet/
+
+# ===== Node / Angular / TypeScript =====
+node_modules/
+.angular/
+dist/
+.next/
+.nuxt/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+.yarn/
+.pnp.*
+
+# ===== IDEs =====
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ===== Docker & Infra =====
+docker-compose.override.yml
+.docker-data/
+volumes/
+
+# ===== Observability & Generated Docs =====
+docs/generated/
+*.local.json
+
+# ===== OS =====
+.DS_Store
+Desktop.ini
+$RECYCLE.BIN/
+
+# ===== Temporary =====
+*.tmp
+*.bak
+*.old

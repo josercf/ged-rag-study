@@ -1,0 +1,66 @@
+#!/usr/bin/env sh
+# ==========================================================
+# DocMind pre-commit hook
+# Fast checks (<10s): secret scan + format + large files.
+# ==========================================================
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "▶ pre-commit: scanning staged changes"
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
+
+if [ -z "$STAGED_FILES" ]; then
+  echo "  (no staged files)"
+  exit 0
+fi
+
+# ----- 1. Large file guard (>5MB) -----
+MAX_BYTES=$((5 * 1024 * 1024))
+echo "$STAGED_FILES" | while IFS= read -r file; do
+  [ -z "$file" ] && continue
+  [ -f "$file" ] || continue
+  size=$(wc -c < "$file" | tr -d ' ')
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    echo "✖ File too large ($size bytes > 5MB): $file"
+    echo "  Large binaries must not be committed. Use MinIO or Git LFS."
+    exit 1
+  fi
+done
+
+# ----- 2. TruffleHog: scan staged files via filesystem mode -----
+# Works on initial commit (no HEAD) and ignores untracked files.
+if ! command -v trufflehog >/dev/null 2>&1; then
+  echo "✖ trufflehog not found. Install with: brew install trufflehog"
+  echo "  See: https://github.com/trufflesecurity/trufflehog"
+  exit 1
+fi
+
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Copy staged content (not working tree) so we scan exactly what's committed.
+echo "$STAGED_FILES" | while IFS= read -r file; do
+  [ -z "$file" ] && continue
+  dest="$TMP_DIR/$file"
+  mkdir -p "$(dirname "$dest")"
+  git show ":$file" > "$dest" 2>/dev/null || true
+done
+
+if ! trufflehog filesystem "$TMP_DIR" \
+    --only-verified \
+    --fail \
+    --no-update \
+    --exclude-paths "$ROOT/.trufflehog-exclude" \
+    2>&1; then
+  echo "✖ TruffleHog detected verified secrets in staged changes."
+  echo "  Rotate any exposed credentials and remove from files before committing."
+  exit 1
+fi
+
+# ----- 3. Lint + format staged files -----
+npx --no-install lint-staged
+
+echo "✔ pre-commit OK"

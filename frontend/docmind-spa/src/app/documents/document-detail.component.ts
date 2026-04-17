@@ -1,12 +1,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, DocumentDetail } from '../shared/api.service';
 
 @Component({
   selector: 'app-document-detail',
   standalone: true,
-  imports: [CommonModule, DatePipe, RouterLink],
+  imports: [CommonModule, DatePipe, DecimalPipe, RouterLink],
   template: `
     <section>
       <a routerLink="/documents">← Voltar</a>
@@ -18,6 +18,38 @@ import { ApiService, DocumentDetail } from '../shared/api.service';
           <section class="summary">
             <h3>Resumo</h3>
             <p>{{ doc()!.summary }}</p>
+          </section>
+        }
+
+        @if (doc()!.labels.length > 0) {
+          <section class="chips">
+            <h3>Labels</h3>
+            <ul>
+              @for (label of doc()!.labels; track label.name) {
+                <li
+                  class="chip"
+                  [class.chip--ai]="label.source === 'Ai'"
+                  [class.chip--human]="label.source === 'Human'"
+                >
+                  <span class="chip-name">{{ label.name }}</span>
+                  <span class="chip-meta"
+                    >{{ label.confidence | number: '1.2-2' }} ·
+                    {{ label.source === 'Ai' ? 'IA' : 'humano' }}</span
+                  >
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (doc()!.topics.length > 0) {
+          <section class="chips">
+            <h3>Tópicos</h3>
+            <ul>
+              @for (topic of doc()!.topics; track topic) {
+                <li class="chip chip--topic">{{ topic }}</li>
+              }
+            </ul>
           </section>
         }
 
@@ -68,6 +100,49 @@ import { ApiService, DocumentDetail } from '../shared/api.service';
       }
       .summary p {
         margin: 0;
+      }
+      .chips {
+        margin: 1rem 0;
+      }
+      .chips h3 {
+        margin: 0 0 0.5rem 0;
+        font-size: 0.95rem;
+      }
+      .chips ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        border: 1px solid transparent;
+      }
+      .chip--ai {
+        background: #e3f2fd;
+        color: #0d47a1;
+        border-color: #bbdefb;
+      }
+      .chip--human {
+        background: #e8f5e9;
+        color: #1b5e20;
+        border-color: #c8e6c9;
+      }
+      .chip--topic {
+        background: #f3e5f5;
+        color: #4a148c;
+        border-color: #e1bee7;
+      }
+      .chip-meta {
+        opacity: 0.7;
+        font-size: 0.75rem;
       }
       .error {
         color: #b00020;

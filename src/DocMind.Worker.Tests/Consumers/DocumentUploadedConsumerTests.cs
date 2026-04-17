@@ -216,6 +216,11 @@ public sealed class DocumentUploadedConsumerTests
 
         public Task<IReadOnlyList<Document>> ListAsync(CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<Document>>(_docs.Values.ToList());
+
+        public Task<IReadOnlyList<DocumentLabelView>> GetLabelsAsync(
+            Guid documentId,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult<IReadOnlyList<DocumentLabelView>>(Array.Empty<DocumentLabelView>());
     }
 
     private sealed class FakeStorage : IStorageService
@@ -376,6 +381,12 @@ public sealed class DocumentUploadedConsumerTests
         ) => Task.FromResult<IReadOnlyList<DocMind.Application.Graph.GraphTopic>>(
             Array.Empty<DocMind.Application.Graph.GraphTopic>()
         );
+
+        public Task<IReadOnlyList<string>> ListDocumentTopicsAsync(
+            TenantId tenantId,
+            Guid documentId,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
     }
 
     public sealed class FakeClassifier : DocMind.Application.Processing.IClassifier

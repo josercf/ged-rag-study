@@ -60,6 +60,16 @@ public interface IGraphRepository
         int limit,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Lista os tópicos mencionados por um documento específico. Âncora
+    /// <c>:Tenant</c> obrigatória — documento de outro tenant retorna vazio.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListDocumentTopicsAsync(
+        TenantId tenantId,
+        Guid documentId,
+        CancellationToken cancellationToken = default
+    );
 }
 
 public sealed record GraphLabelAssignment(string Name, double Confidence);

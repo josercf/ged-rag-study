@@ -293,6 +293,42 @@ internal sealed class Neo4jGraphRepository : IGraphRepository
             .ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<string>> ListDocumentTopicsAsync(
+        TenantId tenantId,
+        Guid documentId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await EnsureConstraintsAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var session = _driver.AsyncSession();
+        return await session
+            .ExecuteReadAsync(
+                async tx =>
+                {
+                    var cursor = await tx.RunAsync(
+                        @"MATCH (:Tenant {id: $tenantId})-[:OWNS]->(d:Document {id: $docId})
+                                -[:MENTIONS]->(t:Topic {tenantId: $tenantId})
+                          RETURN t.name AS name
+                          ORDER BY t.name",
+                        new
+                        {
+                            tenantId = tenantId.Value.ToString(),
+                            docId = documentId.ToString(),
+                        }
+                    ).ConfigureAwait(false);
+
+                    var topics = new List<string>();
+                    await foreach (var record in cursor)
+                    {
+                        topics.Add(record["name"].As<string>());
+                    }
+                    return (IReadOnlyList<string>)topics;
+                }
+            )
+            .ConfigureAwait(false);
+    }
+
     private static async Task<IReadOnlyList<GraphDocumentSummary>> ReadSummariesAsync(
         IResultCursor cursor
     )

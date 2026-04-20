@@ -27,6 +27,7 @@ builder.Services.AddDocMindInfrastructure();
 builder.Services.AddDocMindProcessing();
 builder.Services.AddDocMindGraph();
 builder.Services.AddDocMindMessagingPublisher();
+builder.Services.AddDocMindApiHandlers();
 builder.Services.AddDocMindSemanticSearch();
 builder.Services.AddDocMindRateLimiting();
 builder.Services.AddControllers();

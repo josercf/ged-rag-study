@@ -34,8 +34,21 @@ public static class DependencyInjection
         services.AddScoped<ILabelRepository, LabelRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-        services.AddScoped<UploadDocumentHandler>();
+        // UploadDocumentHandler depende de IDocumentEventPublisher, que só é
+        // registrado no API (via AddDocMindMessagingPublisher). O worker não
+        // usa o handler — registramos apenas onde o publisher também existe
+        // em AddDocMindApiHandlers.
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registros específicos da API — handlers que dependem do publisher
+    /// de eventos. Chamar APENAS no host da API (não no Worker).
+    /// </summary>
+    public static IServiceCollection AddDocMindApiHandlers(this IServiceCollection services)
+    {
+        services.AddScoped<UploadDocumentHandler>();
         return services;
     }
 

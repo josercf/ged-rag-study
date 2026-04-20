@@ -11,7 +11,7 @@
  */
 export const environment = {
   production: false,
-  apiBaseUrl: 'http://127.0.0.1:5000/api',
+  apiBaseUrl: 'http://127.0.0.1:5050/api',
   auth: {
     issuer: 'http://127.0.0.1:8080/realms/docmind',
     clientId: 'docmind-spa',

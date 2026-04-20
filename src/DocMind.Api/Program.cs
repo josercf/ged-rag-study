@@ -48,9 +48,11 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 
-// CORS precisa vir ANTES de auth/rate-limiter para que preflights
-// OPTIONS cheguem à política sem serem barrados por 401/429.
-app.UseCors(CorsExtensions.PolicyName);
+// Ordem crítica: UseRouting → UseCors → Auth → Authorization → MapControllers.
+// CORS precisa resolver a rota antes de aplicar policy e tem que vir antes
+// de Auth/RateLimiter para que preflights OPTIONS não sejam barrados por 401/429.
+app.UseRouting();
+app.UseCors();
 
 app.UseAuthentication();
 app.UseRateLimiter();

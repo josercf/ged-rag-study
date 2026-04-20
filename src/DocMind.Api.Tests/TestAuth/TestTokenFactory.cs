@@ -14,7 +14,7 @@ namespace DocMind.Api.Tests.TestAuth;
 public sealed class TestTokenFactory : IDisposable
 {
     public const string Issuer = "https://test-issuer.docmind.local/realms/docmind";
-    public const string Audience = "account";
+    public const string Audience = "docmind-api";
     public const string KeyId = "test-key";
 
     public RsaSecurityKey SigningKey { get; }

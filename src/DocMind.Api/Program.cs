@@ -22,6 +22,7 @@ builder.Host.UseSerilog(
 );
 
 builder.Services.AddDocMindObservability(builder.Configuration, ServiceName);
+builder.Services.AddDocMindCors(builder.Configuration);
 builder.Services.AddDocMindJwtAuth(builder.Configuration);
 builder.Services.AddDocMindInfrastructure();
 builder.Services.AddDocMindProcessing();
@@ -46,6 +47,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
+
+// CORS precisa vir ANTES de auth/rate-limiter para que preflights
+// OPTIONS cheguem à política sem serem barrados por 401/429.
+app.UseCors(CorsExtensions.PolicyName);
 
 app.UseAuthentication();
 app.UseRateLimiter();

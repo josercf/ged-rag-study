@@ -74,14 +74,20 @@
     }
   ],
 
-  "clientScopes": [
+  "clients": [
     {
-      "name": "docmind-tenant",
-      "description": "Adds tenant_id claim (equals user id) to access tokens",
-      "protocol": "openid-connect",
+      "clientId": "docmind-api",
+      "name": "DocMind API (confidential)",
+      "description": "Backend resource server — validates JWTs",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
       "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
+        "access.token.lifespan": "900"
       },
       "protocolMappers": [
         {
@@ -99,26 +105,6 @@
           }
         }
       ]
-    }
-  ],
-
-  "clients": [
-    {
-      "clientId": "docmind-api",
-      "name": "DocMind API (confidential)",
-      "description": "Backend resource server — validates JWTs",
-      "enabled": true,
-      "clientAuthenticatorType": "client-secret",
-      "publicClient": false,
-      "bearerOnly": true,
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
-      "attributes": {
-        "access.token.lifespan": "900"
-      },
-      "defaultClientScopes": ["web-origins", "profile", "roles", "email", "docmind-tenant"],
-      "optionalClientScopes": []
     },
     {
       "clientId": "docmind-spa",
@@ -139,8 +125,22 @@
         "client.session.idle.timeout": "1800",
         "client.session.max.lifespan": "86400"
       },
-      "defaultClientScopes": ["web-origins", "profile", "roles", "email", "docmind-tenant"],
-      "optionalClientScopes": ["offline_access"]
+      "protocolMappers": [
+        {
+          "name": "tenant-id-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "userinfo.token.claim": "true",
+            "user.attribute": "id",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String"
+          }
+        }
+      ]
     }
   ]
 }

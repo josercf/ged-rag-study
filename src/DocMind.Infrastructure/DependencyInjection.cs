@@ -103,6 +103,16 @@ public sealed class MinioOptions
     public string SecretKey { get; init; } = string.Empty;
     public bool UseSsl { get; init; }
 
+    /// <summary>
+    /// Aplica SSE-S3 (AES-256 server-side) em cada upload. Requer que o MinIO
+    /// tenha KES configurado (ou que o S3 gerencie chaves). Em dev, onde o
+    /// compose roda MinIO sem KES, deve ficar <c>false</c> — caso contrário o
+    /// servidor rejeita o multipart com HTML em vez de XML e o SDK explode
+    /// desserializando. Em produção, onde KES está presente, deve ser
+    /// <c>true</c> (CRY-02 / UP-05).
+    /// </summary>
+    public bool ServerSideEncryption { get; init; }
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Endpoint))

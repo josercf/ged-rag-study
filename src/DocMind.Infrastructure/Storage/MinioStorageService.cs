@@ -2,6 +2,7 @@ using DocMind.Application.Documents;
 using DocMind.Application.Tenancy;
 using DocMind.Domain.Documents;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Minio;
 using Minio.DataModel.Args;
 using Minio.DataModel.Encryption;
@@ -22,16 +23,19 @@ internal sealed class MinioStorageService : IStorageService
     private readonly IMinioClient _client;
     private readonly ICurrentTenant _currentTenant;
     private readonly ILogger<MinioStorageService> _log;
+    private readonly bool _serverSideEncryption;
 
     public MinioStorageService(
         IMinioClient client,
         ICurrentTenant currentTenant,
+        IOptions<MinioOptions> options,
         ILogger<MinioStorageService> log
     )
     {
         _client = client;
         _currentTenant = currentTenant;
         _log = log;
+        _serverSideEncryption = options.Value.ServerSideEncryption;
     }
 
     public async Task UploadAsync(
@@ -43,17 +47,33 @@ internal sealed class MinioStorageService : IStorageService
     )
     {
         var bucket = ResolveBucket();
+        var objectName = ObjectName(key);
         await EnsureBucketAsync(bucket, cancellationToken).ConfigureAwait(false);
 
         var args = new PutObjectArgs()
             .WithBucket(bucket)
-            .WithObject(ObjectName(key))
+            .WithObject(objectName)
             .WithStreamData(content)
             .WithObjectSize(contentLength)
-            .WithContentType(contentType)
-            .WithServerSideEncryption(new SSES3());
+            .WithContentType(contentType);
+
+        // SSE-S3 exige KES configurado no servidor MinIO. Em dev, onde rodamos
+        // MinIO single-node sem KES, aplicar SSE faz o servidor responder HTML
+        // em vez de XML e o SDK explode desserializando. Só habilitamos quando
+        // a configuração explicita ServerSideEncryption = true (produção).
+        if (_serverSideEncryption)
+        {
+            args = args.WithServerSideEncryption(new SSES3());
+        }
 
         await _client.PutObjectAsync(args, cancellationToken).ConfigureAwait(false);
+        _log.LogInformation(
+            "Uploaded object {Object} ({Bytes} bytes) to bucket {Bucket} (key={Key}).",
+            objectName,
+            contentLength,
+            bucket,
+            key.Value
+        );
     }
 
     public async Task DownloadAsync(
@@ -64,14 +84,43 @@ internal sealed class MinioStorageService : IStorageService
     {
         ArgumentNullException.ThrowIfNull(destination);
         var bucket = ResolveBucket();
-        var args = new GetObjectArgs()
-            .WithBucket(bucket)
-            .WithObject(ObjectName(key))
-            .WithCallbackStream(
-                async (stream, ct) =>
-                    await stream.CopyToAsync(destination, ct).ConfigureAwait(false)
+        var objectName = ObjectName(key);
+        try
+        {
+            var args = new GetObjectArgs()
+                .WithBucket(bucket)
+                .WithObject(objectName)
+                .WithCallbackStream(
+                    async (stream, ct) =>
+                        await stream.CopyToAsync(destination, ct).ConfigureAwait(false)
+                );
+            await _client.GetObjectAsync(args, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BucketNotFoundException)
+        {
+            // Diagnóstico explícito: o bucket do tenant não existe no MinIO.
+            // Isso indica dessincronização entre API (que criou o registro no
+            // Postgres) e Storage (que deveria ter o objeto). Normalmente
+            // acontece quando o upload falhou silenciosamente ou quando o
+            // stack foi resetado entre upload e processamento.
+            _log.LogError(
+                "Download failed: bucket {Bucket} not found in MinIO for object {Object} (key={Key}).",
+                bucket,
+                objectName,
+                key.Value
             );
-        await _client.GetObjectAsync(args, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+        catch (ObjectNotFoundException)
+        {
+            _log.LogError(
+                "Download failed: object {Object} not found in bucket {Bucket} (key={Key}).",
+                objectName,
+                bucket,
+                key.Value
+            );
+            throw;
+        }
     }
 
     public async Task RemoveAsync(StorageKey key, CancellationToken cancellationToken = default)

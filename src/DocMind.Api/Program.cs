@@ -4,8 +4,10 @@ using DocMind.Infrastructure;
 using DocMind.Infrastructure.Graph;
 using DocMind.Infrastructure.Messaging;
 using DocMind.Infrastructure.Observability;
+using DocMind.Infrastructure.Persistence;
 using DocMind.Infrastructure.Processing;
 using DocMind.Infrastructure.Search;
+using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 const string ServiceName = "docmind-api";
@@ -36,6 +38,17 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// Em dev, aplicamos migrations automaticamente no startup — evita o
+// passo manual `dotnet ef database update`. Em produção, migrations
+// rodam em pipeline dedicado (job separado), NUNCA pelo processo da API
+// (para não misturar DDL com tráfego de requisições).
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<DocMindDbContext>();
+    await db.Database.MigrateAsync();
+}
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

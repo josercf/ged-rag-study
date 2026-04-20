@@ -1,6 +1,7 @@
 using DocMind.Api.Tenancy;
 using DocMind.Application.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace DocMind.Api.Configuration;
@@ -42,6 +43,38 @@ internal static class JwtAuthenticationExtensions
                     ClockSkew = TimeSpan.FromSeconds(30),
                     NameClaimType = "preferred_username",
                     RoleClaimType = "realm_access.roles",
+                };
+
+                // Diagnóstico em dev: motivo exato de 401 aparece em
+                // dotnet run do Api sem precisar de breakpoint. Em prod,
+                // Serilog recolhe via level Warning para não vazar tokens.
+                options.IncludeErrorDetails = true;
+                options.Events = new JwtBearerEvents
+                {
+                    OnAuthenticationFailed = ctx =>
+                    {
+                        var logger = ctx.HttpContext.RequestServices.GetRequiredService<
+                            ILoggerFactory
+                        >().CreateLogger("JwtBearerEvents");
+                        logger.LogWarning(
+                            ctx.Exception,
+                            "JWT authentication failed: {Message}",
+                            ctx.Exception.Message
+                        );
+                        return Task.CompletedTask;
+                    },
+                    OnChallenge = ctx =>
+                    {
+                        var logger = ctx.HttpContext.RequestServices.GetRequiredService<
+                            ILoggerFactory
+                        >().CreateLogger("JwtBearerEvents");
+                        logger.LogWarning(
+                            "JWT challenge issued: error={Error} description={Desc}",
+                            ctx.Error,
+                            ctx.ErrorDescription
+                        );
+                        return Task.CompletedTask;
+                    },
                 };
             });
 
